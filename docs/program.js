@@ -88,6 +88,51 @@
     } },
   };
 
+  // Built-in v2, the default: v1 adapted for Ranger Combat Fitness Assessment (RCFA) prep on about four training days a week.
+  // Strict chin-ups on both pull days, runs on push and pull days (bike on leg days, easier on the IT band), short core circuits
+  // that train the test's carry, sandbag, rush and grip tasks plus hip and hamstring prehab, and a few duplicate accessories dropped
+  // so a session (lift, short circuit, run) fits about 75 minutes. v1 stays as BUILTIN for reference and tests.
+  const RCFA = (() => {
+    const p = JSON.parse(JSON.stringify(BUILTIN)), L = p.sessions, find = (s, n) => L[s].exercises.findIndex(e => e.name === n);
+    p.version = 2;
+    L['PUSH A'].exercises.splice(find('PUSH A', 'Face Pulls'), 1); // face pulls stay on PULL A
+    L['PULL A'].exercises.splice(find('PULL A', 'Cable Rear Delt Fly'), 1);
+    L['PULL A'].exercises.unshift({ name: 'Strict Chin-Up', muscleGroup: ['Back', 'Biceps'], pattern: 'vertical-pull', role: 'compound', sets: 3, reps: { low: 3, high: 8 }, rir: { low: 2, high: 3 }, restSec: 120, progression: 'upper', cue: 'Test standard: palms toward you, dead hang to chin over the bar, no kip. Log 0 lb (bodyweight); stop 2 reps short of failure' });
+    Object.assign(L['PULL B'].exercises[find('PULL B', 'Weighted Pull-Ups')], { name: 'Weighted Chin-Ups', cue: 'Palms toward you (the test grip), full dead hang every rep; add weight once 3 × 6 bodyweight reps are clean' });
+    L['LEGS A'].exercises.splice(find('LEGS A', 'Seated Calf Raise'), 1);
+    L['LEGS A'].exercises[find('LEGS A', 'Romanian Deadlift')].cue = 'Neutral spine, push the hips back, stop where the hamstrings stop you (do not round the low back)';
+    L['LEGS B'].exercises[find('LEGS B', 'Deficit RDL')] = { name: 'Single-Leg RDL', muscleGroup: ['Hamstrings', 'Glutes'], pattern: 'hip-hinge', role: 'secondary', sets: 3, reps: { low: 8, high: 10 }, perSide: 'leg', rir: { low: 2, high: 2 }, restSec: { low: 90, high: 120 }, progression: 'lower', cue: 'DB in the opposite hand; hips square, slow lowering. Builds hip stability for running (IT band) without loading the low back' };
+    p.core.circuits = {
+      A: { sessions: ['PUSH A', 'PUSH B'], exercises: [
+        { name: "Farmer's Carry", sets: 3, target: '55 yd' },
+        { name: 'Sandbag to Platform', sets: 2, target: '8 reps' },
+        { name: 'Cable Crunch', sets: 2, target: '15 reps' },
+      ] },
+      B: { sessions: ['PULL A', 'PULL B'], exercises: [
+        { name: 'Rush and Prone Drill', sets: 3, target: '6 reps' },
+        { name: 'Dead Hang', sets: 2, target: '30 sec' },
+        { name: 'Wall Drill (ledge pull and mantle)', sets: 2, target: '3 reps' },
+        { name: 'Side Plank w/ Hip Dip', sets: 2, target: '10/side' },
+      ] },
+      C: { sessions: ['LEGS A', 'LEGS B'], exercises: [
+        { name: 'Banded Lateral Walk', sets: 2, target: '15/side' },
+        { name: 'Side-Lying Hip Abduction', sets: 2, target: '15/side' },
+        { name: 'Hamstring and 90/90 Hip Stretch', sets: 2, target: '45 sec' },
+        { name: 'Dead Bug', sets: 2, target: '10/side' },
+      ] },
+    };
+    const z2 = (machine, alternatives, durationMin) => ({ type: 'Zone 2', machine, alternatives, durationMin, hrLow: 136, hrHigh: 148 });
+    p.cardio.sessions = {
+      'PUSH A': z2('Treadmill', ['Outdoor Run'], 20),
+      'PULL A': { type: 'HIIT', machine: 'Treadmill', alternatives: ['Outdoor Run', 'Track'], rounds: 6, workSec: 60, restSec: 90, targetAvgWatts: null },
+      'LEGS A': z2('Stationary Bike', ['Rower', 'Air Bike', 'SkiErg'], 15),
+      'PUSH B': z2('Treadmill', ['Outdoor Run'], 20),
+      'PULL B': z2('Outdoor Run', ['Treadmill', 'Track'], 25),
+      'LEGS B': z2('Stationary Bike', ['Rower', 'Air Bike', 'SkiErg'], 15),
+    };
+    return p;
+  })();
+
   // ── Validation ─────────────────────────────────────────────────────
   const SESSIONS = ['PUSH A', 'PULL A', 'LEGS A', 'PUSH B', 'PULL B', 'LEGS B'];
   const SOURCES = ['built-in', 'agent', 'manual'];
@@ -230,5 +275,5 @@
   // Label stored on workouts and drafts so records say which program built them: "b1" built-in v1, "a3" agent v3, "m2" manual v2.
   const tag = doc => `${doc.source[0]}${doc.version}`;
 
-  return { BUILTIN, SESSIONS, validate, build, tag, liftTables, bySession, fmtRest };
+  return { BUILTIN, RCFA, DEFAULT: RCFA, SESSIONS, validate, build, tag, liftTables, bySession, fmtRest };
 });
