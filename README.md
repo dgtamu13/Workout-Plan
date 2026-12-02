@@ -19,6 +19,8 @@ Source of the app is a single page: [`docs/index.html`](docs/index.html).
 | `scripts/` | Node tests (`npm test`) and their fixtures |
 | `docs/sw.js` | Service worker: precaches the app shell, works offline |
 | `docs/vendor/chart.umd.js` | Chart.js 4.4.1, bundled so charts work offline |
+| `docs/vendor/zxing-library.min.js` | ZXing 0.21.3 (Apache 2.0), the barcode reader used when the browser has no built-in one; loaded only when you scan |
+| `docs/food-lookup.js` | Barcode validation and Open Food Facts lookup and search for the Meals tab's scanner |
 | `docs/icons/` | App icons (SVG source plus PNGs) |
 | `.github/workflows/pages.yml` | Deploys `docs/` to GitHub Pages on push to `main` |
 
@@ -72,6 +74,12 @@ Core sets use the same layout as lifting (Set, Weight, then reps, seconds or yar
 Cardio rotates the recommended machine every 3 weeks through machines that keep the session's intent (hard 80%-effort intervals for HIIT, steady 136-148 bpm for Zone 2); the dropdown offers the rest. The elliptical is never offered.
 
 Everything is timestamped. Each set records when its weight and reps were both entered, each workout records when it started and when it was submitted, each eaten food records when you ticked it, and each check-in, weigh-in and meal log records when it was saved. History shows start, submit time and duration for each workout. The CSV and Sheet carry the times (local time with the UTC offset): `Started At`, `Set Logged At`, `Rest Before Set (s)` (the rest you actually took) and `Submitted At` on workouts, `Logged At` on Body, `Eaten At` and `Day Logged At` on Meals and `Checked In At` on Fatigue; the Program tab says when the Sheet was last published.
+
+**Scan / find food (Meals tab).** Each meal has a **Scan / find food** button next to + Add food:
+- **Scan:** the camera reads a barcode (UPC or EAN) using the browser's built-in detector, or the bundled ZXing library on iPhone (loaded only when you first scan), then looks the product up in Open Food Facts. You review the per-100 g calories and macros (edit anything that looks wrong), choose a serving or type grams, and it lands in the meal as eaten. You can also type the barcode.
+- **Search:** find packaged foods by name.
+- **Quick add:** enter calories and macros for a restaurant meal; it becomes a hidden one-off portion that does not clutter your food library or the Sheet's food list.
+- **Library:** every scanned or searched food is saved to your library keyed by its barcode, so a second scan is instant and works offline. A product the database does not know can be entered once by hand and the next scan finds it. Open Food Facts is crowdsourced, so check the numbers against the label.
 
 Each lift has a **Machine** picker under its plan. Machines are shared across exercises (add one with **+ Add a machine…**: name, whether the stack shows pounds, kilograms or plate numbers, optionally the weight of one plate and the smallest jump). The weight you type is the number on that machine. The first machine an exercise is logged on (or its earlier unlabeled sessions) is its reference; the first session on a different machine is a calibration session (targets show "? lb", you pick a working weight at the planned RIR), and from then on targets, last-session numbers, e1RM and PRs are converted between machines, so a switch never looks like a PR or a stall. The factor is worked out from the sessions either side of each switch (median of the last five), and **Adjust** lets you type your own ("1 lb here ≈ 0.8 lb on Precor"), go back to auto, make a machine the reference, or say which machine earlier unlabeled sessions were on. The registry syncs as `config/machines`, and the Sheet gets a `Machines` tab plus `Machine`, `Unit`, `Ref Weight (lb)` and `Ref Machine` on every lift row. Folds do not re-render the page, so typing and scroll position are left alone, and the closed ones are remembered on the device.
 

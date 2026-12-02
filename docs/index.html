@@ -222,6 +222,21 @@ input::placeholder, textarea::placeholder { color:var(--fg3); }
 .mach select { font:inherit; font-family:var(--sans, inherit); text-transform:none; letter-spacing:0; font-size:.82rem; color:var(--fg); background:var(--card); border:1px solid var(--border); border-radius:6px; padding:4px 6px; max-width:58vw; }
 .mach .link-btn { background:none; border:0; padding:0; font:inherit; font-size:.76rem; color:var(--fg3); text-decoration:underline; cursor:pointer; }
 .mach-info { font-size:.76rem; color:var(--fg2); }
+.finder { position:fixed; inset:0; z-index:90; background:var(--bg); overflow:auto; padding:16px 16px calc(24px + env(safe-area-inset-bottom, 0px)); max-width:640px; margin:0 auto; }
+.fd-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+.fd-head h3 { margin:0; }
+.finder .grid-form { margin-top:10px; }
+.finder .submit-row { margin-top:16px; }
+.finder .seg { margin-bottom:12px; }
+.fd-cam { position:relative; background:#000; border-radius:10px; overflow:hidden; aspect-ratio:4/3; }
+.fd-cam video { width:100%; height:100%; object-fit:cover; display:block; }
+.fd-reticle { position:absolute; inset:25% 12%; border:2px solid rgba(255,255,255,.85); border-radius:8px; box-shadow:0 0 0 999px rgba(0,0,0,.35); pointer-events:none; }
+.fd-title { font-size:1.05rem; font-weight:600; margin-bottom:6px; }
+.fd-title small { font-weight:400; color:var(--fg2); }
+.fd-amt { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; margin:6px 0; }
+.fd-amt input { width:90px; }
+.fd-results { margin-top:8px; display:grid; gap:4px; }
+body.finding { overflow:hidden; }
 .mach-form { margin-top:8px; padding:10px; border:1px solid var(--border); border-radius:8px; background:var(--card); font-size:.8rem; display:grid; gap:8px; }
 .mach-form .mf-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; }
 .mach-form label { display:grid; gap:4px; color:var(--fg2); }
@@ -645,6 +660,7 @@ body.resting .main { padding-bottom:120px; }
 <script src="machines.js"></script>
 <script src="plan-proposal.js"></script>
 <script src="sheets-sync.js"></script>
+<script src="food-lookup.js"></script>
 <script>
 // ═══ Program ════════════════════════════════════════════════════════
 const START = new Date(2026, 10, 10); // Day 1 (PUSH A): Tue Nov 10, 2026
@@ -2581,15 +2597,15 @@ function foodRow(it, i) {
   const f = foods[it.food], m = mac(it.food, it.g);
   return `<div class="food-row${it.on ? '' : ' off'}">
     <input type="checkbox" class="chk" data-act="m-on" data-i="${i}" ${it.on ? 'checked' : ''} aria-label="Ate ${esc(f?.name || it.food)}">
-    <div style="min-width:0"><div class="fn">${esc(f?.name || it.food)}</div><div class="fp">${it.planned != null ? `plan ${it.planned} g` : 'added'}</div></div>
-    <div><input type="number" inputmode="decimal" min="0" step="5" data-act="m-g" data-i="${i}" value="${it.g ?? ''}" placeholder="g" aria-label="Grams of ${esc(f?.name || it.food)}"><div class="unit-g">grams raw</div></div>
+    <div style="min-width:0"><div class="fn">${esc(f?.name || it.food)}</div><div class="fp">${it.planned != null ? `plan ${it.planned} g` : f?.quick ? 'quick add · 100 g = 1 portion' : 'added'}</div></div>
+    <div><input type="number" inputmode="decimal" min="0" step="5" data-act="m-g" data-i="${i}" value="${it.g ?? ''}" placeholder="g" aria-label="Grams of ${esc(f?.name || it.food)}"><div class="unit-g">${f?.custom ? 'grams' : 'grams raw'}</div></div>
     <div class="fm" id="mf-${i}">${Math.round(m.kcal)} kcal<br>${r1(m.p)} g P</div>
     ${it.planned == null ? `<button class="x" data-act="m-rm" data-i="${i}" aria-label="Remove">×</button>` : '<span></span>'}
   </div>`;
 }
 function foodOptions(slot, q) {
   const ql = q.trim().toLowerCase();
-  const list = Object.entries(foods).filter(([, f]) => !ql || f.name.toLowerCase().includes(ql)).sort((a, b) => a[1].name.localeCompare(b[1].name)).slice(0, 50);
+  const list = Object.entries(foods).filter(([, f]) => !f.quick && (!ql || f.name.toLowerCase().includes(ql))).sort((a, b) => a[1].name.localeCompare(b[1].name)).slice(0, 50);
   return list.map(([id, f]) => `<button class="opt" data-act="m-pick" data-slot="${slot}" data-food="${esc(id)}"><span>${esc(f.name)}</span><small>${Math.round(f.kcal)} kcal · ${r1(f.p)} P /100 g</small></button>`).join('')
     || `<div class="pop-group">No match. Add it under “Add a food” at the bottom.</div>`;
 }
@@ -2598,7 +2614,7 @@ function slotHTML(d, slot) {
   const t = sumMac(rows.map(x => x.it), it => it.on);
   return `<div class="card"><div class="slot-head"><h3>${slot} <span>${SLOT_TIME[slot]}</span></h3><span class="m" id="ms-${slot}">${Math.round(t.kcal)} kcal · ${Math.round(t.p)} g P</span>${rows.some(x => x.it.planned != null) ? `<button class="mini" data-act="m-allon" data-slot="${slot}">Ate as planned</button>` : ''}</div>
     <div class="stack">${rows.map(({ it, i }) => foodRow(it, i)).join('') || '<div class="note">Nothing planned.</div>'}</div>
-    <div class="picker" style="margin-top:8px"><button class="mini" data-act="m-add" data-slot="${slot}" aria-expanded="false">+ Add food</button></div>
+    <div class="picker" style="margin-top:8px"><button class="mini" data-act="m-add" data-slot="${slot}" aria-expanded="false">+ Add food</button> <button class="mini" data-act="fd-open" data-slot="${slot}">Scan / find food</button></div>
   </div>`;
 }
 function prepHTML(k) {
@@ -2633,6 +2649,131 @@ function planHTML() {
     }).join('')}
   </div></details>`;
 }
+// ═══ Food finder: scan a barcode, search packaged foods by name, or quick-add calories (Open Food Facts) ═══
+// Camera: the browser's BarcodeDetector where it exists, else the bundled ZXing library (loaded only on first scan). A scanned product
+// becomes a per-100 g food in your library (keyed by its barcode, so the next scan is instant and works offline) and a line in the meal.
+let fd = null, fdStop = null;
+const fdEl = () => document.getElementById('finder');
+const fdLoad = src => new Promise((res, rej) => { const el = Object.assign(document.createElement('script'), { src, onload:res, onerror:() => rej(new Error('load')) }); document.head.appendChild(el); });
+function fdStopScan() { try { fdStop && fdStop(); } catch {} fdStop = null; }
+function fdClose() { fdStopScan(); fd = null; fdEl()?.remove(); document.body.classList.remove('finding'); }
+function fdFood() { const v = id => document.getElementById(id)?.value; return { name:v('fdName'), kcal:v('fdKcal'), p:v('fdP'), f:v('fdF'), c:v('fdC') }; }
+function fdGrams() { const g = num(document.getElementById('fdG')?.value); return g > 0 ? g : null; }
+const fdTotals = (P, g) => `${Math.round((num(P.kcal) || 0) * g / 100)} kcal · ${Math.round((num(P.p) || 0) * g / 10) / 10} P · ${Math.round((num(P.f) || 0) * g / 10) / 10} F · ${Math.round((num(P.c) || 0) * g / 10) / 10} C`;
+function fdDraw() {
+  const el = fdEl(); if (!el || !fd) return;
+  const P = fd.prod, tabs = [['scan', 'Scan'], ['search', 'Search'], ['quick', 'Quick add']];
+  const field = (id, label, val, type = 'number') => `<label><span class="field-label">${label}</span><input id="${id}" type="${type}" ${type === 'number' ? 'inputmode="decimal" min="0" step="0.1"' : ''} value="${esc(val ?? '')}"></label>`;
+  let body;
+  if (P) {
+    const g = fd.grams ?? (P.servingG || 100);
+    body = `<div class="fd-prod"><div class="fd-title">${esc(P.name)}${P.brand ? ` <small>${esc(P.brand)}</small>` : ''}</div>
+      ${P.warnings.map(w => `<div class="trend-alert warn">${esc(w)}</div>`).join('')}
+      <div class="note">Per 100 g. Check against the label and edit if it is wrong.</div>
+      <div class="grid-form">${field('fdName', 'Name', P.name, 'text')}${field('fdKcal', 'kcal', P.kcal)}${field('fdP', 'Protein g', P.p)}${field('fdF', 'Fat g', P.f)}${field('fdC', 'Carbs g', P.c)}</div>
+      <div class="field-label" style="margin-top:12px">Amount</div>
+      <div class="fd-amt">${P.servingG ? [0.5, 1, 1.5, 2].map(n => `<button class="mini" data-act="fd-serv" data-n="${n}">${n} serving${n === 1 ? '' : 's'} · ${FoodLookup.gramsFor(P, n)} g</button>`).join('') : ''}<label><input id="fdG" type="number" inputmode="decimal" min="1" step="1" value="${g}"> g</label></div>
+      <div class="note" id="fdTotals">${fdTotals(P, g)}${P.servingLabel ? ` · label serving: ${esc(P.servingLabel)}` : ''}</div>
+      <div class="submit-row"><button class="primary" data-act="fd-add">Add to ${esc(fd.slot)}</button><button class="mini" data-act="fd-back">Back</button></div></div>`;
+  } else if (fd.tab === 'scan') {
+    body = `<div class="fd-cam"><video id="fdVideo" playsinline muted></video><div class="fd-reticle"></div></div>
+      <div class="note" id="fdMsg">${esc(fd.msg || 'Point the camera at the barcode.')}</div>
+      <div class="grid-form"><label class="full"><span class="field-label">Or type the barcode</span><input id="fdCode" type="text" inputmode="numeric" placeholder="e.g. 036000291452" value="${esc(fd.code || '')}"></label></div>
+      <div class="submit-row"><button class="primary" data-act="fd-code" ${fd.busy ? 'disabled' : ''}>${fd.busy ? 'Looking up…' : 'Look up'}</button></div>`;
+  } else if (fd.tab === 'search') {
+    body = `<div class="grid-form"><label class="full"><span class="field-label">Search packaged foods</span><input id="fdQ" type="search" placeholder="e.g. fage greek yogurt" value="${esc(fd.q || '')}" autocomplete="off"></label></div>
+      <div class="submit-row"><button class="primary" data-act="fd-search" ${fd.busy ? 'disabled' : ''}>${fd.busy ? 'Searching…' : 'Search'}</button><span class="note" id="fdMsg">${esc(fd.msg || '')}</span></div>
+      <div class="fd-results">${(fd.results || []).map((r, i) => `<button class="opt" data-act="fd-pick" data-i="${i}"><span>${esc(r.name)}${r.brand ? ` · ${esc(r.brand)}` : ''}</span><small>${Math.round(r.kcal)} kcal · ${r.p} P · ${r.f} F · ${r.c} C /100 g</small></button>`).join('')}</div>`;
+  } else {
+    body = `<div class="note">For restaurant meals or anything you cannot scan. Enter the totals for what you ate.</div>
+      <div class="grid-form">${field('qaName', 'What was it', '', 'text')}${field('qaKcal', 'Calories', '')}${field('qaP', 'Protein g', '')}${field('qaF', 'Fat g', '')}${field('qaC', 'Carbs g', '')}</div>
+      <div class="submit-row"><button class="primary" data-act="fd-quick">Add to ${esc(fd.slot)}</button><span class="note" id="fdMsg">${esc(fd.msg || '')}</span></div>`;
+  }
+  el.innerHTML = `<div class="fd-head"><h3>Add food · ${esc(fd.slot)}</h3><button class="mini" data-act="fd-close" aria-label="Close">Close</button></div>
+    ${P ? '' : `<div class="seg" role="group">${tabs.map(([v, l]) => `<button data-act="fd-tab" data-v="${v}" aria-pressed="${fd.tab === v}">${l}</button>`).join('')}</div>`}${body}`;
+}
+function fdOpen(slot) {
+  fdClose(); fd = { slot, tab:'scan', msg:'', prod:null, results:null, grams:null, busy:false };
+  const el = Object.assign(document.createElement('div'), { id:'finder', className:'finder', role:'dialog' }); el.setAttribute('aria-label', 'Add food');
+  document.body.appendChild(el); document.body.classList.add('finding'); fdDraw(); fdStartScan();
+}
+async function fdStartScan() {
+  fdStopScan(); const video = document.getElementById('fdVideo'); if (!video || !fd) return;
+  const say = m => { if (fd) fd.msg = m; const n = document.getElementById('fdMsg'); if (n) n.textContent = m; };
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser has no camera access. Type the barcode instead.');
+    const cons = { video:{ facingMode:{ ideal:'environment' } }, audio:false };
+    if ('BarcodeDetector' in window) {
+      const det = new BarcodeDetector({ formats:['ean_13', 'ean_8', 'upc_a', 'upc_e'] }), stream = await navigator.mediaDevices.getUserMedia(cons);
+      let alive = true; fdStop = () => { alive = false; stream.getTracks().forEach(t => t.stop()); };
+      video.srcObject = stream; await video.play();
+      const loop = async () => { if (!alive) return; try { const r = await det.detect(video); if (r[0]) return fdCode(r[0].rawValue); } catch {} setTimeout(loop, 200); };
+      loop();
+    } else {
+      if (!window.ZXing) await fdLoad('vendor/zxing-library.min.js');
+      const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E]]]);
+      const reader = new ZXing.BrowserMultiFormatReader(hints, 250); fdStop = () => reader.reset();
+      await reader.decodeFromConstraints(cons, video, res => { if (res) fdCode(res.getText()); });
+    }
+    say('Point the camera at the barcode.');
+  } catch (e) {
+    say(e && e.name === 'NotAllowedError' ? 'Camera permission was denied. Allow the camera for this site in your browser settings, or type the barcode.' : /load/.test(String(e && e.message)) ? 'The scanner could not load (offline?). Type the barcode instead.' : (e && e.message) || 'The camera did not start. Type the barcode instead.');
+  }
+}
+// A barcode scanned before is used from the library (instant, works offline); otherwise Open Food Facts is asked.
+async function fdCode(raw) {
+  if (!fd || fd.busy) return; const code = FoodLookup.cleanBarcode(raw);
+  fdStopScan(); fd.busy = true; fd.code = code; fd.msg = 'Looking up ' + code + '…'; fdDraw();
+  const local = Object.values(foods).find(f => f.barcode === code);
+  if (local) { fd.busy = false; fd.prod = { name:local.name, brand:'', code, kcal:local.kcal, p:local.p, f:local.f, c:local.c, servingG:local.servingG || null, servingLabel:'', warnings:[] }; fd.grams = null; return fdDraw(); }
+  try {
+    const r = await FoodLookup.lookup(code);
+    if (!fd) return; fd.busy = false;
+    if (r.invalid) { fd.msg = `${code} is not a valid barcode. Check the digits.`; fdDraw(); return fdStartScan(); }
+    if (r.notFound) { fd.prod = { name:'', brand:'', code, kcal:'', p:'', f:'', c:'', servingG:null, servingLabel:'', warnings:['Not in the database: enter the numbers per 100 g from the label. The next scan of this barcode will find it.'] }; fd.grams = 100; return fdDraw(); }
+    fd.prod = r.product; fd.grams = null; fdDraw();
+  } catch { if (!fd) return; fd.busy = false; fd.msg = navigator.onLine === false ? 'You are offline. Foods you scanned before still work; new ones need a connection.' : 'The food database did not answer. Try again, or use Quick add.'; fdDraw(); fdStartScan(); }
+}
+function fdAddItem(id, doc, g) {
+  foods = { ...foods, [id]:doc }; lsSet(LS.foods, foods); if (db) db.collection('foods').doc(id).set(doc).catch(() => {});
+  getMealDraft(keyOf(selected)).items.push({ slot:fd.slot, food:id, planned:null, g, on:true, at:nowIso() });
+  fdClose(); touch2('meals'); renderNow();
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('#finder [data-act], [data-act="fd-open"]'); if (!b) return;
+  const act = b.dataset.act;
+  if (act === 'fd-open') { fdOpen(b.dataset.slot); return; }
+  if (!fd) return;
+  if (act === 'fd-close') { fdClose(); return; }
+  if (act === 'fd-tab') { fdStopScan(); fd.tab = b.dataset.v; fd.msg = ''; fdDraw(); if (fd.tab === 'scan') fdStartScan(); return; }
+  if (act === 'fd-back') { fd.prod = null; fd.tab = 'scan'; fd.msg = ''; fd.busy = false; fdDraw(); fdStartScan(); return; }
+  if (act === 'fd-code') { const c = document.getElementById('fdCode')?.value; if (c) fdCode(c); return; }
+  if (act === 'fd-search') {
+    const q = document.getElementById('fdQ').value; fd.q = q;
+    if (q.trim().length < 2) { fd.msg = 'Type at least two letters.'; fdDraw(); return; }
+    fd.busy = true; fd.msg = ''; fdDraw();
+    try { fd.results = await FoodLookup.search(q); fd.msg = fd.results.length ? '' : 'No packaged foods with calories on file matched.'; }
+    catch { fd.results = []; fd.msg = navigator.onLine === false ? 'You are offline.' : 'The food database did not answer. Try again.'; }
+    if (fd) { fd.busy = false; fdDraw(); } return;
+  }
+  if (act === 'fd-pick') { fd.prod = fd.results[+b.dataset.i]; fd.grams = null; fdDraw(); return; }
+  if (act === 'fd-serv') { const f = fdFood(); Object.assign(fd.prod, { name:f.name, kcal:f.kcal, p:f.p, f:f.f, c:f.c }); fd.grams = FoodLookup.gramsFor(fd.prod, +b.dataset.n); fdDraw(); return; }
+  if (act === 'fd-add') {
+    const edits = fdFood(), g = fdGrams();
+    if (!String(edits.name || '').trim() || [edits.kcal, edits.p, edits.f, edits.c].some(v => num(v) === null) || !g) { const t = document.getElementById('fdTotals'); if (t) t.textContent = 'Fill in the name, all four numbers and the amount.'; return; }
+    const { id, doc } = FoodLookup.toFood(fd.prod, edits); fdAddItem(id, doc, g); return;
+  }
+  if (act === 'fd-quick') {
+    const v = id => document.getElementById(id).value, q = FoodLookup.quickFood(v('qaName'), v('qaKcal'), v('qaP'), v('qaF'), v('qaC'), Date.now());
+    if (!q) { document.getElementById('fdMsg').textContent = 'Enter the calories (a number).'; return; }
+    fdAddItem(q.id, q.doc, 100);
+  }
+});
+document.addEventListener('input', e => {
+  if (!fd || !fd.prod || !e.target.closest('#finder') || !(e.target.id === 'fdG' || /^fd[KPFC]/.test(e.target.id))) return;
+  const t = document.getElementById('fdTotals'); if (t) t.textContent = fdTotals(fdFood(), fdGrams() ?? 0);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && fd) fdClose(); });
 function addFoodHTML() {
   const key = 'addfood';
   const f = (k2, label, type = 'number') => `<label><span class="field-label">${label}</span><input id="nf-${k2}" data-act="nf" data-f="${k2}" type="${type}" ${type === 'number' ? 'inputmode="decimal" min="0" step="0.1"' : ''} value="${esc(newFood[k2])}"></label>`;
@@ -3329,7 +3470,7 @@ function mealPlanRows() {
   Object.entries(plan.targets || {}).forEach(([d, t]) => add({ Area:'Target', 'Menu / Day':d, Item:'Daily target', kcal:t.kcal, 'Protein (g)':t.p, 'Fat (g)':t.f, 'Carbs (g)':t.c }));
   Object.entries(plan.menus || {}).forEach(([k, m]) => { add({ Area:'Menu', 'Menu / Day':k, Item:m.name });
     (m.items || []).forEach(it => add({ Area:'Menu item', 'Menu / Day':k, Slot:it.slot, Item:(foods[it.food] || {}).name || it.food, 'Food ID':it.food, 'Training g':it.train, 'Rest g':it.rest })); });
-  Object.entries(foods || {}).sort().forEach(([id, f]) => add({ Area:'Food (per 100 g)', Item:f.name, 'Food ID':id, kcal:f.kcal, 'Protein (g)':f.p, 'Fat (g)':f.f, 'Carbs (g)':f.c }));
+  Object.entries(foods || {}).sort().filter(([, f]) => !f.quick).forEach(([id, f]) => add({ Area:'Food (per 100 g)', Item:f.name, 'Food ID':id, kcal:f.kcal, 'Protein (g)':f.p, 'Fat (g)':f.f, 'Carbs (g)':f.c }));
   return rows;
 }
 // One row per exercise and machine it was logged on, with the factor that converts that machine's numbers to reference pounds,
