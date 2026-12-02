@@ -122,6 +122,11 @@ check('RCFA program validates and adds chin-ups, runs, test skills and prehab', 
   assert.deepStrictEqual(['LEGS A', 'LEGS B'].map(s => cardio[s].machine), ['Stationary Bike', 'Stationary Bike'], 'leg days stay off the road (IT band)');
   const core = Object.values(R.core.circuits).flatMap(c => c.exercises.map(e => e.name));
   for (const n of ["Farmer's Carry", 'Sandbag to Platform', 'Rush and Prone Drill', 'Dead Hang', 'Banded Lateral Walk']) assert.ok(core.includes(n), n);
+  // The user wants abs, obliques, serratus and traps built: obliques (woodchop, Pallof, landmine, side plank), serratus (cable punch), abs (weighted crunch, leg raise), traps (shrugs twice a week)
+  for (const n of ['Cable Woodchop', 'Pallof Press', 'Landmine Rotation', 'Side Plank w/ Hip Dip', 'Serratus Punch (cable)', 'Cable Crunch', 'Hanging Leg Raise']) assert.ok(core.includes(n), n);
+  assert.ok(names('PULL A').includes('DB Shrug') && names('PULL B').includes('Barbell Shrug'));
+  assert.deepStrictEqual([R.sessions['PULL A'], R.sessions['PULL B']].map(s => s.exercises.find(e => /Shrug/.test(e.name)).muscleGroup), [['Traps'], ['Traps']]);
+  for (const c of Object.values(R.core.circuits)) assert.ok(c.exercises.reduce((n, e) => n + e.sets, 0) <= 12, 'a core circuit stays about 10 to 12 minutes');
   assert.deepStrictEqual(ProgramLib.BUILTIN.version, 1, 'v1 is unchanged');
 });
 check('An untouched stored copy of the v1 built-in upgrades to v2 (keeping pull-forward deloads); edited or agent programs do not', () => {

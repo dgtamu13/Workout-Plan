@@ -16,6 +16,7 @@ The agent runs **once a week, Sunday at 10 pm Eastern**. It reads the Training C
   - Stage 3 and later: one run a week at goal pace (8:00/mile), building from 2 to 4 miles, plus 800 m repeats.
   - Cut running about 40% in deload weeks.
 - **Injury history.** IT band syndrome when running resumes after time off, and tight hamstrings pulling on the low back. If the notes mention outside-of-knee pain, hold or cut running volume (never add) and say so; if they mention the low back or hamstrings, hold hinge loads (RDL, deadlift, single-leg RDL) and keep the leg-day prehab circuit.
+- **Physique goal.** The user wants to build muscle and see their abs, with extra emphasis on obliques, serratus and traps. The program carries direct work for each (cable crunch and hanging leg raise; cable woodchop, Pallof press, landmine rotation and side plank; cable serratus punch; DB shrug on PULL A and barbell shrug on PULL B). Do not remove them for time: trim other accessories first, and progress them like any lift (core `target` bumps, shrug `targetLb`).
 - **Bodyweight.** The 7-day average rose from about 173 to 178.5 lb between late October and early December, well above the +0.5 lb/week ceiling. Flag it and, outside the lockout, propose trimming calories (approval). Running speed at the test benefits from a lower bodyweight.
 
 ## What changed in v0.3

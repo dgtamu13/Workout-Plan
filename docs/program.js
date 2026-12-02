@@ -97,6 +97,8 @@
     p.version = 2;
     L['PUSH A'].exercises.splice(find('PUSH A', 'Face Pulls'), 1); // face pulls stay on PULL A
     L['PULL A'].exercises.splice(find('PULL A', 'Cable Rear Delt Fly'), 1);
+    L['PULL A'].exercises.push({ name: 'DB Shrug', muscleGroup: ['Traps'], pattern: 'shrug', role: 'isolation', sets: 3, reps: { low: 12, high: 15 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'upper', cue: 'Straight up, no rolling; 2 sec squeeze at the top, 3 sec down. Hold the dumbbells with straps if your grip gives out first' });
+    L['PULL B'].exercises.push({ name: 'Barbell Shrug', muscleGroup: ['Traps'], pattern: 'shrug', role: 'secondary', sets: 3, reps: { low: 8, high: 12 }, rir: { low: 1, high: 2 }, restSec: { low: 90, high: 120 }, progression: 'lower', cue: 'Heavy and slow: straight up, pause at the top, no rolling. Heavier than your DB shrugs' });
     L['PULL A'].exercises.unshift({ name: 'Strict Chin-Up', muscleGroup: ['Back', 'Biceps'], pattern: 'vertical-pull', role: 'compound', sets: 3, reps: { low: 3, high: 8 }, rir: { low: 2, high: 3 }, restSec: 120, progression: 'upper', cue: 'Test standard: palms toward you, dead hang to chin over the bar, no kip. Log 0 lb (bodyweight); stop 2 reps short of failure' });
     Object.assign(L['PULL B'].exercises[find('PULL B', 'Weighted Pull-Ups')], { name: 'Weighted Chin-Ups', cue: 'Palms toward you (the test grip), full dead hang every rep; add weight once 3 × 6 bodyweight reps are clean' });
     L['LEGS A'].exercises.splice(find('LEGS A', 'Seated Calf Raise'), 1);
@@ -106,19 +108,22 @@
       A: { sessions: ['PUSH A', 'PUSH B'], exercises: [
         { name: "Farmer's Carry", sets: 3, target: '55 yd' },
         { name: 'Sandbag to Platform', sets: 2, target: '8 reps' },
-        { name: 'Cable Crunch', sets: 2, target: '15 reps' },
+        { name: 'Cable Crunch', sets: 3, target: '15 reps' },
+        { name: 'Serratus Punch (cable)', sets: 3, target: '15/side' },
       ] },
       B: { sessions: ['PULL A', 'PULL B'], exercises: [
         { name: 'Rush and Prone Drill', sets: 3, target: '6 reps' },
         { name: 'Dead Hang', sets: 2, target: '30 sec' },
         { name: 'Wall Drill (ledge pull and mantle)', sets: 2, target: '3 reps' },
-        { name: 'Side Plank w/ Hip Dip', sets: 2, target: '10/side' },
+        { name: 'Cable Woodchop', sets: 3, target: '12/side' },
+        { name: 'Pallof Press', sets: 2, target: '12 reps' },
       ] },
       C: { sessions: ['LEGS A', 'LEGS B'], exercises: [
         { name: 'Banded Lateral Walk', sets: 2, target: '15/side' },
-        { name: 'Side-Lying Hip Abduction', sets: 2, target: '15/side' },
         { name: 'Hamstring and 90/90 Hip Stretch', sets: 2, target: '45 sec' },
-        { name: 'Dead Bug', sets: 2, target: '10/side' },
+        { name: 'Landmine Rotation', sets: 3, target: '12/side' },
+        { name: 'Hanging Leg Raise', sets: 3, target: '12 reps' },
+        { name: 'Side Plank w/ Hip Dip', sets: 2, target: '10/side' },
       ] },
     };
     const z2 = (machine, alternatives, durationMin) => ({ type: 'Zone 2', machine, alternatives, durationMin, hrLow: 136, hrHigh: 148 });

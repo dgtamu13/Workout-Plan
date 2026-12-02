@@ -1369,14 +1369,15 @@ function cardioRec(session, k) {
 }
 
 // ═══ Muscle groups (primary counts 1 set, secondary 0.5) ═════════════
-const MUSCLES = ['Chest','Back','Shoulders','Biceps','Triceps','Quads','Hamstrings','Glutes','Calves','Core'];
-const MCOLOR = { Chest:'#D9473F', Back:'#2E9BB0', Shoulders:'#8A63D2', Biceps:'#3FA36B', Triceps:'#C9A227', Quads:'#E07B24', Hamstrings:'#5B7FD6', Glutes:'#B0569A', Calves:'#7C8A96', Core:'#4FB3A0' };
+const MUSCLES = ['Chest','Back','Traps','Shoulders','Biceps','Triceps','Quads','Hamstrings','Glutes','Calves','Core'];
+const MCOLOR = { Chest:'#D9473F', Back:'#2E9BB0', Shoulders:'#8A63D2', Biceps:'#3FA36B', Triceps:'#C9A227', Quads:'#E07B24', Hamstrings:'#5B7FD6', Glutes:'#B0569A', Calves:'#7C8A96', Core:'#4FB3A0', Traps:'#8C6A4F' };
 function partGroup(p) {
   p = p.toLowerCase();
   if (/posterior/.test(p)) return 'Back';
   if (/chest/.test(p)) return 'Chest';
   if (/delt|rotator/.test(p)) return 'Shoulders';
   if (/tricep/.test(p)) return 'Triceps';
+  if (/trap/.test(p)) return 'Traps';
   if (/lat|back/.test(p)) return 'Back';
   if (/bicep|brachialis|forearm/.test(p)) return 'Biceps';
   if (/quad/.test(p)) return 'Quads';
