@@ -12,14 +12,14 @@ const script = html.match(/<script>\n(\/\/ ═══ Program[\s\S]*?)<\/script>/
 const realCode = script.slice(0, script.indexOf('// ═══ Muscle groups'));
 // These tests use a fixed calendar (Day 1 = Tue 2026-10-20) so they do not move when the program's real start date does.
 // The real START is checked separately (see "The program starts on its real Day 1").
-const code = realCode.replace(/const START = new Date\([^)]*\);[^\n]*/, 'const START = new Date(2026, 9, 20);').replace(/const REST_DAYS = \[[^\]]*\];/, 'const REST_DAYS = [];');
+const code = realCode.replace(/const START = new Date\([^)]*\);[^\n]*/, 'const START = new Date(2026, 9, 20);').replace(/const REST_DAYS = \[[^\]]*\];/, 'const REST_DAYS = [];').replace(/const TRAINING_DAYS = [^;]*;/, 'const TRAINING_DAYS = null;');
 
 const ls = {};
 const ctx = {
   console, Math, Date, JSON, Object, Array, Set, Map, Number, String, RegExp,
   localStorage: { getItem: k => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); } },
   location: { hash: '' },
-  ProgramLib: require('../docs/program.js'),
+  ProgramLib: { ...require('../docs/program.js'), DEFAULT: require('../docs/program.js').BUILTIN }, // tests pin the v1 program
   MachineLib: require('../docs/machines.js'),
 };
 vm.createContext(ctx);
@@ -87,17 +87,18 @@ check('Every 5th week (5 / 10 / 15 / 20 / 25) is a deload with the exact date ra
   for (const [w, [a, b]] of Object.entries(DL)) { assert.strictEqual(seen[w][0], a); assert.strictEqual(seen[w][seen[w].length - 1], b); assert.strictEqual(seen[w].length, 7); }
 });
 
-check('The program starts on its real Day 1 (Tue 2026-11-10, PUSH A); Mondays are rest days', () => {
-  assert.ok(/const START = new Date\(2026, 10, 10\)/.test(html), 'START in index.html');
-  assert.ok(/const REST_DAYS = \[\];/.test(html), 'no extra rest days since the restart');
+check('The program starts on its real Day 1 (Tue 2026-12-01, PUSH A) on Mon/Tue/Thu/Fri/Sat training days', () => {
+  assert.ok(/const START = new Date\(2026, 11, 1\)/.test(html), 'START in index.html');
+  assert.ok(/const REST_DAYS = \[\];/.test(html) && /const TRAINING_DAYS = \[1, 2, 4, 5, 6\];/.test(html));
   const c2 = { console, Math, Date, JSON, Object, Array, Set, Map, Number, String, RegExp, localStorage: ctx.localStorage, location: { hash: '' }, ProgramLib: ctx.ProgramLib, MachineLib: ctx.MachineLib };
   vm.createContext(c2);
-  vm.runInContext(`const addDays = (k, n) => { const d = fromKey(k); d.setDate(d.getDate() + n); return keyOf(d); }; const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 86400000);\n${realCode}\nthis.out = { first: programInfo('2026-11-10'), before: programInfo('2026-11-09'), next: programInfo('2026-11-11'), rest: programInfo('2026-11-16'), week2: programInfo('2026-11-17'), end: programEnd(), sched: [...deloadWeeks()], wk5: dateOfDay(28), mondays: ['2026-11-23', '2026-11-30', '2027-05-24'].map(k => programInfo(k).session) };`, c2);
+  vm.runInContext(`const addDays = (k, n) => { const d = fromKey(k); d.setDate(d.getDate() + n); return keyOf(d); }; const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 86400000);\n${realCode}\nNOW = '2026-12-01'; this.out = { first: programInfo('2026-12-01'), before: programInfo('2026-11-30'), days: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'].map(k => programInfo(k).session), week2: programInfo('2026-12-08'), end: programEnd(), sched: [...deloadWeeks()], wk5: dateOfDay(28) };`, c2);
   const o = JSON.parse(JSON.stringify(c2.out));
   assert.deepStrictEqual([o.first.status, o.first.week, o.first.day, o.first.session, o.first.phase.n, o.first.deload], ['active', 1, 1, 'PUSH A', 1, false]);
-  assert.strictEqual(o.before.status, 'not-started'); assert.deepStrictEqual([o.next.session, o.next.day], ['PULL A', 2]); assert.strictEqual(o.rest.session, 'REST');
-  assert.deepStrictEqual([o.week2.session, o.week2.week], ['PUSH A', 2]); assert.deepStrictEqual(o.mondays, ['REST', 'REST', 'REST']);
-  assert.strictEqual(o.end, '2027-05-24'); assert.deepStrictEqual(o.sched, [5, 10, 15, 20, 25]); assert.strictEqual(o.wk5, '2026-12-08');
+  assert.strictEqual(o.before.status, 'not-started');
+  assert.deepStrictEqual(o.days, ['PUSH A', 'REST', 'PULL A', 'LEGS A', 'PUSH B', 'REST', 'PULL B', 'LEGS B']);
+  assert.deepStrictEqual([o.week2.session, o.week2.week], ['LEGS B', 2]);
+  assert.strictEqual(o.end, '2027-06-14'); assert.deepStrictEqual(o.sched, [5, 10, 15, 20, 25]); assert.strictEqual(o.wk5, '2026-12-29');
 });
 
 console.log('Extra rest days');
@@ -114,6 +115,34 @@ check('A rest day pushes the rest of the schedule a day later: sessions, weeks, 
     assert.deepStrictEqual(run('[...deloadWeeks()]'), [5, 10, 15, 20, 25]);
     assert.strictEqual(info('2026-11-23').week, 5);
   } finally { run("REST_DAYS.length = 0; _dlFor = null"); }
+});
+
+console.log('Training-days schedule (sessions roll forward)');
+check('Sessions rotate over the training days only; other days are REST', () => {
+  clearLogs(); run("trainDays = [2, 3, 5, 6]; NOW = '2026-10-20'");
+  try {
+    const seq = ['2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27', '2026-10-28', '2026-10-30'].map(k => info(k).session);
+    assert.deepStrictEqual(seq, ['PUSH A', 'PULL A', 'REST', 'LEGS A', 'PUSH B', 'REST', 'REST', 'PULL B', 'LEGS B', 'PUSH A']);
+    assert.strictEqual(info('2026-11-17').week, 5); assert.ok(info('2026-11-17').deload, 'deload weeks stay calendar weeks');
+  } finally { run('trainDays = null; NOW = null'); }
+});
+check('A missed or skipped session rolls forward to the next training day', () => {
+  clearLogs(); run("trainDays = [2, 3, 5, 6]; NOW = '2026-10-23'");
+  try {
+    logLift('2026-10-20', 'Incline DB Press', sets(45, [12, 12]), 'PUSH A');
+    run(`workouts['2026-10-21_lift'] = { date:'2026-10-21', type:'lift', session:'PULL A', skipped:true, skipReason:'No time', exercises:[] }`);
+    assert.strictEqual(info('2026-10-23').session, 'PULL A', 'Wednesday was skipped: PULL A is due Friday');
+    assert.strictEqual(info('2026-10-24').session, 'LEGS A');
+    assert.strictEqual(info('2026-10-21').session, 'PULL A', 'past days show what was due then');
+    run("NOW = '2026-10-20'"); assert.strictEqual(info('2026-10-20').session, 'PUSH A', 'today keeps the session you are doing'); assert.strictEqual(info('2026-10-21').session, 'PULL A');
+    run(`workouts['2026-10-26_lift'] = { date:'2026-10-26', type:'lift', session:'LEGS B', exercises:[{ name:'Back Squat', planned:'Back Squat', skipped:false, sets:[{ w:135, r:5 }] }] }`);
+    run("NOW = '2026-10-27'"); assert.strictEqual(info('2026-10-27').session, 'PUSH A', 'a session done on an off day (picked by hand) counts; the next one follows it');
+    logLift('2026-10-13', 'Incline DB Press', sets(45, [12]), 'LEGS B'); run("NOW = '2026-10-20'");
+    assert.strictEqual(info('2026-10-20').session, 'PUSH A', 'sessions before Day 1 do not count');
+  } finally { clearLogs(); run('trainDays = null; NOW = null'); }
+});
+check('Without a training-days setting the original 7-day cycle applies', () => {
+  clearLogs(); assert.deepStrictEqual(['2026-10-20', '2026-10-26', '2026-10-27'].map(k => info(k).session), ['PUSH A', 'REST', 'PUSH A']);
 });
 
 console.log('Plan tables');

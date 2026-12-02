@@ -13,7 +13,7 @@ const script = html.match(/<script>\n(\/\/ ═══ Program[\s\S]*?)<\/script>/
 const realCode = script.slice(0, script.indexOf('// ═══ Muscle groups'));
 // These tests use a fixed calendar (Day 1 = Tue 2026-10-20) so they do not move when the program's real start date does.
 // The real START is checked separately (see "The program starts on its real Day 1").
-const code = realCode.replace(/const START = new Date\([^)]*\);[^\n]*/, 'const START = new Date(2026, 9, 20);').replace(/const REST_DAYS = \[[^\]]*\];/, 'const REST_DAYS = [];');
+const code = realCode.replace(/const START = new Date\([^)]*\);[^\n]*/, 'const START = new Date(2026, 9, 20);').replace(/const REST_DAYS = \[[^\]]*\];/, 'const REST_DAYS = [];').replace(/const TRAINING_DAYS = [^;]*;/, 'const TRAINING_DAYS = null;');
 const golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'program-golden.json'), 'utf8'));
 const muscles = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'muscle-groups-golden.json'), 'utf8'));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -22,7 +22,7 @@ const ls = {};
 const ctx = {
   console, Math, Date, JSON, Object, Array, Set, Map, Number, String, RegExp,
   localStorage: { getItem: k => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); } },
-  location: { hash: '' }, ProgramLib, MachineLib: require('../docs/machines.js'),
+  location: { hash: '' }, ProgramLib: { ...ProgramLib, DEFAULT: ProgramLib.BUILTIN }, MachineLib: require('../docs/machines.js'),
 };
 vm.createContext(ctx);
 vm.runInContext(`
@@ -108,6 +108,38 @@ check('Muscle groups match the old derived ones for every planned exercise', () 
     const hit = ProgramLib.BUILTIN.sessions && Object.values(ProgramLib.BUILTIN.sessions).flatMap(s => s.exercises).find(e => e.name === name);
     assert.ok(hit, name); assert.deepStrictEqual(hit.muscleGroup, want, name);
   }
+});
+
+console.log('Built-in v2: RCFA prep');
+check('RCFA program validates and adds chin-ups, runs, test skills and prehab', () => {
+  const R = ProgramLib.RCFA, names = s => R.sessions[s].exercises.map(e => e.name);
+  assert.deepStrictEqual(ProgramLib.validate(R), []); assert.strictEqual(R.version, 2); assert.strictEqual(R.source, 'built-in'); assert.strictEqual(ProgramLib.DEFAULT, R);
+  assert.strictEqual(names('PULL A')[0], 'Strict Chin-Up'); assert.ok(names('PULL B').includes('Weighted Chin-Ups') && !names('PULL B').includes('Weighted Pull-Ups'));
+  assert.ok(!names('PUSH A').includes('Face Pulls') && names('PULL A').includes('Face Pulls'), 'face pulls kept once');
+  assert.ok(!names('LEGS B').includes('Deficit RDL') && names('LEGS B').includes('Single-Leg RDL'));
+  const cardio = R.cardio.sessions;
+  assert.deepStrictEqual(['PUSH A', 'PULL A', 'PUSH B', 'PULL B'].map(s => [cardio[s].machine, ...cardio[s].alternatives].includes('Outdoor Run')), [true, true, true, true], 'push and pull days run');
+  assert.deepStrictEqual(['LEGS A', 'LEGS B'].map(s => cardio[s].machine), ['Stationary Bike', 'Stationary Bike'], 'leg days stay off the road (IT band)');
+  const core = Object.values(R.core.circuits).flatMap(c => c.exercises.map(e => e.name));
+  for (const n of ["Farmer's Carry", 'Sandbag to Platform', 'Rush and Prone Drill', 'Dead Hang', 'Banded Lateral Walk']) assert.ok(core.includes(n), n);
+  // The user wants abs, obliques, serratus and traps built: obliques (woodchop, Pallof, landmine, side plank), serratus (cable punch), abs (weighted crunch, leg raise), traps (shrugs twice a week)
+  for (const n of ['Cable Woodchop', 'Pallof Press', 'Landmine Rotation', 'Side Plank w/ Hip Dip', 'Serratus Punch (cable)', 'Cable Crunch', 'Hanging Leg Raise']) assert.ok(core.includes(n), n);
+  assert.ok(names('PULL A').includes('DB Shrug') && names('PULL B').includes('Barbell Shrug'));
+  assert.deepStrictEqual([R.sessions['PULL A'], R.sessions['PULL B']].map(s => s.exercises.find(e => /Shrug/.test(e.name)).muscleGroup), [['Traps'], ['Traps']]);
+  for (const c of Object.values(R.core.circuits)) assert.ok(c.exercises.reduce((n, e) => n + e.sets, 0) <= 12, 'a core circuit stays about 10 to 12 minutes');
+  assert.deepStrictEqual(ProgramLib.BUILTIN.version, 1, 'v1 is unchanged');
+});
+check('An untouched stored copy of the v1 built-in upgrades to v2 (keeping pull-forward deloads); edited or agent programs do not', () => {
+  const c3 = { console, Math, Date, JSON, Object, Array, Set, Map, Number, String, RegExp, localStorage: ctx.localStorage, location: { hash: '' }, ProgramLib, MachineLib: require('../docs/machines.js') };
+  vm.createContext(c3); vm.runInContext(`const addDays = (k, n) => { const d = fromKey(k); d.setDate(d.getDate() + n); return keyOf(d); }; const daysBetween = (a, b) => 0;\n${code}`, c3);
+  const up = d => JSON.parse(JSON.stringify(c3.upgradeProgram(d)));
+  const v1 = JSON.parse(JSON.stringify(ProgramLib.BUILTIN));
+  const a = up(v1); assert.strictEqual(a.version, 2); assert.strictEqual(a.sessions['PULL A'].exercises[0].name, 'Strict Chin-Up');
+  const reordered = JSON.parse(JSON.stringify({ cardio: v1.cardio, core: v1.core, sessions: v1.sessions, source: 'built-in', version: 3, deloadWeeks: ['2027-01-05'] }));
+  const b = up(reordered); assert.strictEqual(b.version, 4); assert.deepStrictEqual(b.deloadWeeks, ['2027-01-05'], 'key order does not matter; pull-forwards kept');
+  const edited = JSON.parse(JSON.stringify(v1)); edited.sessions['PUSH A'].exercises[0].sets = 5; assert.strictEqual(up(edited).version, 1);
+  assert.strictEqual(up({ ...v1, source: 'agent' }).source, 'agent');
+  assert.strictEqual(vm.runInContext('PROGRAM.version', c3), 2, 'the app starts on the v2 program');
 });
 
 console.log('A replacement program');

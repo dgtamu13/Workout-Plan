@@ -237,6 +237,15 @@ input::placeholder, textarea::placeholder { color:var(--fg3); }
 .fd-amt input { width:90px; }
 .fd-results { margin-top:8px; display:grid; gap:4px; }
 body.finding { overflow:hidden; }
+.sched-days { display:flex; flex-wrap:wrap; gap:6px 12px; margin:10px 0; }
+.sched-day { display:flex; align-items:center; gap:4px; font-size:.85rem; }
+.rcfa .dp { font-size:.68rem; }
+.bm-list { margin-top:10px; }
+.bm-row { padding:8px 0; border-bottom:1px solid var(--border); }
+.bm-name { font-size:.86rem; }
+.bm-nums { display:flex; flex-wrap:wrap; gap:2px 14px; margin-top:4px; font-family:var(--mono); font-size:.74rem; color:var(--fg2); }
+.bm-nums b { color:var(--fg); }
+.bm-form { margin-top:10px; }
 .mach-form { margin-top:8px; padding:10px; border:1px solid var(--border); border-radius:8px; background:var(--card); font-size:.8rem; display:grid; gap:8px; }
 .mach-form .mf-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; }
 .mach-form label { display:grid; gap:4px; color:var(--fg2); }
@@ -663,14 +672,21 @@ body.resting .main { padding-bottom:120px; }
 <script src="food-lookup.js"></script>
 <script>
 // ═══ Program ════════════════════════════════════════════════════════
-const START = new Date(2026, 10, 10); // Day 1 (PUSH A): Tue Nov 10, 2026
+const START = new Date(2026, 11, 1); // Day 1 (PUSH A): Tue Dec 1, 2026 (restart for the 4-day schedule and RCFA prep)
 // Extra rest days taken since Day 1 (sorted). Each one is a REST day and pushes the rest of the program one day later.
 const REST_DAYS = [];
+// Training days (0 = Sunday … 6 = Saturday). The six sessions rotate over these days in order, and a session you miss rolls forward
+// to your next training day instead of being lost. null = the original fixed 7-day cycle (six sessions, then a rest day).
+// The app's Training days setting (config/schedule) overrides this default.
+const TRAINING_DAYS = [1, 2, 4, 5, 6]; // Mon, Tue, Thu, Fri, Sat: Wed and Sun are the rest days (five sessions a week while the running base builds)
+let trainDays = TRAINING_DAYS, NOW = null; // NOW: tests pin "today"
+const todayK = () => NOW || keyOf(new Date());
 const CYCLE = ['PUSH A','PULL A','LEGS A','PUSH B','PULL B','LEGS B','REST'];
 const SESSIONS = CYCLE.slice(0, 6);
 const TYPES = { lift:'Lifting', core:'Core', cardio:'Cardio' };
 
-// The program comes from the `config/program` document when one exists and is valid, else from the built-in ProgramLib.BUILTIN.
+// The program comes from the `config/program` document when one exists and is valid, else from the built-in ProgramLib.DEFAULT.
+// A stored copy of the old built-in program that was never edited is upgraded to the current built-in (keeping pull-forward deloads).
 // Row formats the rest of the app uses (liftRows() applies the phase and deload changes for a date on top of these Phase 1 tables):
 //   LIFTING[session] = [name, method, sets, reps, rest, cue, kind]  kind: C compound · P primary (strength day) · S secondary · I isolation
 //   CORE[session] = [name, sets, target] · CARDIO[session] = { type, duration, rounds, maxRounds, recommended, alts, protocol, note, ... } · Z2 = [low, high] bpm
@@ -685,7 +701,14 @@ function applyProgram(doc) {
   LIFTING = built.lifting; CORE = built.core; CARDIO = built.cardio; Z2 = built.z2;
   return true;
 }
-applyProgram(ProgramLib.BUILTIN);
+applyProgram(ProgramLib.DEFAULT);
+const canon = v => Array.isArray(v) ? `[${v.map(canon).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',')}}` : JSON.stringify(v);
+const progBody = d => canon([d.sessions, d.core, d.cardio]);
+function upgradeProgram(doc) {
+  const D = ProgramLib.DEFAULT, B = ProgramLib.BUILTIN;
+  if (!doc || D === B || doc.source !== 'built-in' || progBody(doc) !== progBody(B)) return doc;
+  return { ...clone(D), version: Math.max(D.version, (doc.version || 1) + 1), ...(doc.deloadWeeks ? { deloadWeeks: doc.deloadWeeks } : {}) };
+}
 
 const LIFT_ALTS = {
   'Barbell Bench Press':['Chest · triceps',['Smith Machine Bench','Flat DB Press','Machine Chest Press','Weighted Push-Ups']],
@@ -815,6 +838,19 @@ const dayIndex = k => Math.round((fromKey(k) - START) / 86400000) - REST_DAYS.fi
 // The calendar date of program day i (inverse of dayIndex), skipping the extra rest days.
 function dateOfDay(i) { let k = addDays(keyOf(START), i); for (const r of REST_DAYS) if (r <= k) k = addDays(k, 1); return k; }
 // status: 'not-started' | 'active' | 'complete'. Outside the program, session is null and phase falls back to the nearest one.
+// Training-days schedule: the session due on a training day follows the last lifting session you completed since Day 1; days ahead
+// assume one session per training day from today on. Cached until the next render (resetCal).
+let _done = null;
+function rotation(k) {
+  const start = keyOf(START);
+  _done ||= Object.values(workouts).filter(w => w.type === 'lift' && !w.skipped && w.date >= start && SESSIONS.includes(w.session) && hasData(w)).sort((a, b) => a.date < b.date ? -1 : 1);
+  let last = null; for (const w of _done) { if (w.date < k) last = w; else break; }
+  let i = last ? SESSIONS.indexOf(last.session) + 1 : 0;
+  const today = todayK();
+  if (k > today) for (let d = _done.some(w => w.date === today) ? addDays(today, 1) : today; d < k; d = addDays(d, 1)) if (trainDays.includes(fromKey(d).getDay())) i++;
+  return SESSIONS[i % SESSIONS.length];
+}
+const isTrainingDay = k => !trainDays || trainDays.includes(fromKey(k).getDay());
 function programInfo(k) {
   const d = dayIndex(k);
   if (REST_DAYS.includes(k) && d >= 0) return { ...programInfo(dateOfDay(Math.max(0, d - 1))), session:'REST' };
@@ -822,7 +858,7 @@ function programInfo(k) {
   const week = Math.floor(d / 7) + 1;
   if (week > PROGRAM_WEEKS) return { status:'complete', week, day:(d % 7) + 1, session:null, phase:PHASES[PHASES.length - 1], deload:false };
   const phase = PHASES.find(ph => week >= ph.from && week <= ph.to);
-  return { status:'active', week, day:(d % 7) + 1, session:CYCLE[d % 7], phase, deload:deloadWeeks().has(week) };
+  return { status:'active', week, day:(d % 7) + 1, session: !trainDays ? CYCLE[d % 7] : isTrainingDay(k) ? rotation(k) : 'REST', phase, deload:deloadWeeks().has(week) };
 }
 // ═══ Progress ranges ═══
 // range: 'mtd' | 'ytd' | 'm:YYYY-MM' (that month through today) | 'y:YYYY' (that whole calendar year)
@@ -915,7 +951,7 @@ let swapMemory = {};
 let fatigueLog = {};
 let appliedPlans = {}; // applied-plans collection: id -> record of what was accepted and rejected from each next-week-plan.json
 const LS = { w:'derek-tc-workouts-v3', d:'derek-tc-drafts-v3', s:'derek-tc-sess-v2', swaps:'derek-tc-swaps', fatigue:'derek-tc-fatigue', applied:'derek-tc-applied-plans-v1',
-  body:'derek-tc-body-v1', meals:'derek-tc-meals-v1', foods:'derek-tc-foods-v1', plan:'derek-tc-plan-v1' };
+  body:'derek-tc-body-v1', meals:'derek-tc-meals-v1', foods:'derek-tc-foods-v1', plan:'derek-tc-plan-v1', bench:'derek-tc-benchmarks-v1' };
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 // Closed sections of a workout day (phase banner, overload plan, each exercise) are remembered on this device.
@@ -928,7 +964,9 @@ const isFolded = key => isEx(key) ? !openEx.has(key) : foldClosed.has(key);
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 workouts = lsGet(LS.w, {}); drafts = lsGet(LS.d, {}); sessOverride = lsGet(LS.s, {});
 swapMemory = lsGet(LS.swaps, {}); fatigueLog = lsGet(LS.fatigue, {}); appliedPlans = lsGet(LS.applied, {});
-const cachedProgram = lsGet(PROGRAM_LS, null); if (cachedProgram) applyProgram(cachedProgram);
+const cachedProgram = lsGet(PROGRAM_LS, null); if (cachedProgram) applyProgram(upgradeProgram(cachedProgram));
+const SCHED_LS = 'derek-tc-schedule-v1';
+trainDays = (lsGet(SCHED_LS, null) || {}).days || TRAINING_DAYS;
 if (['#lift','#core','#cardio','#body','#meals','#progress','#history'].includes(location.hash)) tab = location.hash.slice(1);
 
 let draftTimer = null;
@@ -991,20 +1029,34 @@ const CARDIO_MODES = {
     ['Outdoor Walk', 'Brisk walk, hills if you have them (or an easy jog) to hold the zone.'],
   ],
 };
+// Minutes for a HIIT session: the rounds of work plus rest, and a 5 minute warm-up (1 min a round for the original 30:30 and 40:20).
+const hiitMinutes = (rounds, c) => Math.round(rounds * ((c.workSec || 30) + (c.restSec || 30)) / 60) + 5;
 function cardioPlan(session, k) {
   const b = CARDIO[session]; if (!b) return undefined;
   const info = programInfo(k), { phase, deload } = info, ph = phase.n, c = { ...b };
+  const isRun = [b.recommended, ...(b.alts || [])].includes('Outdoor Run');
   if (c.type === 'HIIT') {
     c.maxRounds = (ph === 2 || ph === 3) && session === 'PUSH A' ? b.rounds + 2 : b.rounds;
     c.baseRounds = b.rounds;
     c.rounds = deload ? deloadSets(c.baseRounds) : c.baseRounds;
     if (deload) c.maxRounds = c.rounds;
-    c.duration = c.rounds + 5;
+    c.duration = hiitMinutes(c.rounds, c);
     if (ph === 1) c.note = `About 80% effort. ${b.note}`;
   } else {
-    if (ph === 3 && session === 'LEGS A') c.duration = 35;
-    if (ph === 4) c.duration = 30;
+    if (!isRun && ph === 3 && session === 'LEGS A') c.duration = 35; // phase durations of the original program; runs progress through the weekly plan
+    if (!isRun && ph === 4) c.duration = 30;
     if (deload) c.duration = Math.round(c.duration * DELOAD_KEEP);
+  }
+  // Run sessions (the program lists Outdoor Run for them) stay runs: no machine rotation, running cues instead.
+  if (isRun) {
+    c.alts = [...new Set(['Treadmill', 'Outdoor Run', 'Track', ...(b.alts || [])])].filter(m => m !== b.recommended && !EXCLUDED_CARDIO.test(m));
+    c.baseMachine = b.recommended; c.run = true;
+    c.note = (b.type === 'HIIT'
+      ? `Run intervals: run each work interval at a hard pace you could hold for about 800 m, then walk or jog easy. Build toward 800 m repeats. ${c.note}`
+      : `Easy run, ${Z2[0]}–${Z2[1]} bpm. Walk breaks are fine (for example 2 min run, 1 min walk) until you can run the whole time.`)
+      + ' Short, quick steps; treadmill at 1% incline. If the outside of the knee starts to ache (IT band), walk the rest and note it.';
+    if (deload) c.note = `Deload: shorter than usual. ${c.note}`;
+    return c;
   }
   const modes = CARDIO_MODES[b.type] || [];
   const pool = [...new Set([b.recommended, ...modes.map(m => m[0]), ...(b.alts || [])])].filter(m => !EXCLUDED_CARDIO.test(m));
@@ -1064,6 +1116,8 @@ function getDraft(type) {
   const k = keyOf(selected), id = `${k}_${type}`, session = sessionFor(k);
   const d = drafts[id];
   if (d && d.session === session && (d.ver === planVer() || hasData(d) || workouts[id])) return d;
+  // Sets already typed for another session (the schedule moved this day): keep them and show that session.
+  if (d && d.session !== session && hasData(d) && !sessOverride[k] && SESSIONS.includes(d.session)) { sessOverride[k] = d.session; lsSet(LS.s, sessOverride); return d; }
   const w = workouts[id];
   drafts[id] = (w && w.session === session) ? stripMeta(clone(w)) : buildDraft(type, k, session);
   return drafts[id];
@@ -1105,7 +1159,7 @@ function fatigueAdjust(k) { const r = readiness(k); return r && r.low ? LOW_READ
 const MACH_LS = 'derek-tc-machines-v1';
 let machineReg = MachineLib.normalize(lsGet(MACH_LS, null));
 let _cal = {}, _calIdx = null, _normal = {};
-const resetCal = () => { _cal = {}; _calIdx = null; _normal = {}; };
+const resetCal = () => { _cal = {}; _calIdx = null; _normal = {}; _done = null; };
 const exMachine = (name, e) => MachineLib.resolve(machineReg, name, e && e.machine);
 const machineName = id => (id && machineReg.machines[id] && machineReg.machines[id].name) || '';
 const r2 = x => Math.round(x * 100) / 100;
@@ -1316,7 +1370,7 @@ function cardioRec(session, k) {
   }
   if (c.type === 'HIIT') {
     const rounds = deload ? c.rounds : last && num(last.rounds) ? Math.min(c.maxRounds, last.rounds + 1) : c.rounds;
-    const dur = rounds + 5; // 5 min warm-up plus one minute per round
+    const dur = hiitMinutes(rounds, c); // 5 min warm-up plus the rounds
     const why = deload ? `Deload week: ${rounds} rounds instead of the usual ${c.baseRounds}.`
       : last ? `Last time: ${last.rounds ?? '?'} rounds. ${rounds > (last.rounds ?? 0) ? `Add one round, up to ${c.maxRounds}.` : `Hold at the ${c.maxRounds}-round cap for this phase.`}`
       : `Start at ${c.rounds} rounds with a 5 min warm-up.`;
@@ -1331,14 +1385,15 @@ function cardioRec(session, k) {
 }
 
 // ═══ Muscle groups (primary counts 1 set, secondary 0.5) ═════════════
-const MUSCLES = ['Chest','Back','Shoulders','Biceps','Triceps','Quads','Hamstrings','Glutes','Calves','Core'];
-const MCOLOR = { Chest:'#D9473F', Back:'#2E9BB0', Shoulders:'#8A63D2', Biceps:'#3FA36B', Triceps:'#C9A227', Quads:'#E07B24', Hamstrings:'#5B7FD6', Glutes:'#B0569A', Calves:'#7C8A96', Core:'#4FB3A0' };
+const MUSCLES = ['Chest','Back','Traps','Shoulders','Biceps','Triceps','Quads','Hamstrings','Glutes','Calves','Core'];
+const MCOLOR = { Chest:'#D9473F', Back:'#2E9BB0', Shoulders:'#8A63D2', Biceps:'#3FA36B', Triceps:'#C9A227', Quads:'#E07B24', Hamstrings:'#5B7FD6', Glutes:'#B0569A', Calves:'#7C8A96', Core:'#4FB3A0', Traps:'#8C6A4F' };
 function partGroup(p) {
   p = p.toLowerCase();
   if (/posterior/.test(p)) return 'Back';
   if (/chest/.test(p)) return 'Chest';
   if (/delt|rotator/.test(p)) return 'Shoulders';
   if (/tricep/.test(p)) return 'Triceps';
+  if (/trap/.test(p)) return 'Traps';
   if (/lat|back/.test(p)) return 'Back';
   if (/bicep|brachialis|forearm/.test(p)) return 'Biceps';
   if (/quad/.test(p)) return 'Quads';
@@ -2927,6 +2982,103 @@ function liftSeries(lo, hi = '9999-12-31') {
 }
 const KEY_LIFTS = ['Barbell Bench Press','Back Squat','Conventional Deadlift','Standing OHP','Weighted Pull-Ups','Front Squat','Romanian Deadlift','Barbell Bent-Over Row','Incline DB Press'];
 
+// ═══ Ranger Combat Fitness Assessment (RCFA) readiness ═══════════════
+// Benchmarks you test and log yourself (synced collection `benchmarks`), compared with the course standard. Goals marked "est." are
+// planning estimates, not part of the standard. Test in week 1 and in the deload weeks (fresh legs).
+const RCFA_TESTS = [
+  { id:'chinups', name:'Strict chin-ups', hint:'Dead hang, palms toward you, no kip', kind:'reps', goal:6, better:'high' },
+  { id:'run4', name:'4-mile run', hint:'32:00 or better, 2-mile turnaround by 17:00', kind:'time', goal:1920, better:'low', split:1020 },
+  { id:'run1', name:'1-mile run', hint:'About 7:15 predicts a 32:00 4-mile', kind:'time', goal:435, est:true, better:'low' },
+  { id:'run800', name:'800 m run in boots', hint:'Two of these bracket the 12:30 circuit', kind:'time', goal:225, est:true, better:'low' },
+  { id:'easyrun', name:'Longest easy run without walking', hint:'First gate', kind:'min', goal:30, est:true, better:'high' },
+  { id:'carry', name:"Farmer's carry 2 × 40 lb, 50 m and back", hint:'Timed', kind:'time', goal:null, better:'low' },
+  { id:'sandbag', name:'16 × 40 lb sandbag to a 68-in platform', hint:'Timed; a dropped bag must be replaced', kind:'time', goal:null, better:'low' },
+  { id:'wall', name:'6-ft wall clears (of 3 tries)', hint:'No side beams; the circuit fails if not cleared in 8 min', kind:'reps', goal:3, better:'high' },
+  { id:'circuit', name:'Full circuit', hint:'12:30 or better', kind:'time', goal:750, better:'low' },
+];
+const RCFA_TEST_WEEKS = [1, 5, 10, 15, 20, 25, 28];
+let benchLog = lsGet(LS.bench, {});
+const fmtSecs = v => v == null ? '' : `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}`;
+const parseSecs = t => { const p = String(t || '').trim().split(':').map(Number); if (!p.length || p.some(n => !Number.isFinite(n) || n < 0)) return null; return p.reduce((a, n) => a * 60 + n, 0) || null; };
+const benchVal = (t, v) => v == null ? '—' : t.kind === 'time' ? fmtSecs(v) : t.kind === 'min' ? `${v} min` : String(v);
+const benchMet = (t, b) => t.goal != null && b && (t.better === 'low' ? b.value <= t.goal : b.value >= t.goal) && (!t.split || (b.split != null && b.split <= t.split));
+function benchmarks() {
+  const by = {};
+  Object.values(benchLog).sort((a, b) => a.date.localeCompare(b.date) || (a.at || '').localeCompare(b.at || '')).forEach(b => {
+    const t = RCFA_TESTS.find(x => x.id === b.test); if (!t) return;
+    const s = by[b.test] ||= { latest:null, best:null, n:0 };
+    s.latest = b; s.n++;
+    if (!s.best || (t.better === 'low' ? b.value < s.best.value : b.value > s.best.value)) s.best = b;
+  });
+  return by;
+}
+// Stages gate the plan: build a running base, then the 4-mile and chin-ups, then every standard; "Ready" leaves a margin.
+function rcfaStage(by = benchmarks()) {
+  const best = id => by[id] && by[id].best ? by[id].best.value : null, run4 = by.run4 && by.run4.best;
+  if (!(best('easyrun') >= 30) && !run4) return { n:1, name:'Base', next:'Run 30 minutes without walking' };
+  if (!(run4 && run4.value <= 2160 && best('chinups') >= 3)) return { n:2, name:'Build', next:'4-mile run in 36:00 and 3 strict chin-ups' };
+  const all = RCFA_TESTS.filter(t => t.goal != null && !t.est).every(t => benchMet(t, by[t.id] && by[t.id].best));
+  if (!all) return { n:3, name:'Specific', next:'Every course standard: 4-mile 32:00 (17:00 at the turn), 6 chin-ups, wall 3 of 3, circuit 12:30' };
+  const margin = run4.value <= 1860 && best('chinups') >= 8 && best('circuit') <= 720;
+  return margin ? { n:5, name:'Ready', next:'Ready to schedule a test. Keep the margins.' } : { n:4, name:'Standards met', next:'Build a margin: 4-mile 31:00, 8 chin-ups, circuit 12:00' };
+}
+function rcfaCard() {
+  const by = benchmarks(), st = rcfaStage(by), k = todayKey(), info = programInfo(k);
+  const testWeek = info.status === 'active' && RCFA_TEST_WEEKS.includes(info.week);
+  const rows = RCFA_TESTS.map(t => { const s = by[t.id], met = benchMet(t, s && s.best);
+    return `<div class="bm-row"><div class="bm-name">${esc(t.name)}${t.goal == null ? '' : met ? ' <span class="dp up">Met</span>' : s ? ' <span class="dp build">Gap</span>' : ''}<div class="last">${esc(t.hint)}</div></div>
+      <div class="bm-nums"><span>Latest <b>${s ? esc(benchVal(t, s.latest.value)) : '—'}</b>${s && s.latest.split ? ` (${fmtSecs(s.latest.split)} at 2 mi)` : ''}</span><span>Best <b>${s ? esc(benchVal(t, s.best.value)) : '—'}</b></span><span>Standard <b>${t.goal == null ? '—' : esc(benchVal(t, t.goal))}</b>${t.est ? ' est.' : ''}</span></div></div>`; }).join('');
+  const recent = Object.entries(benchLog).sort((a, b) => b[1].date.localeCompare(a[1].date)).slice(0, 5);
+  return `<div class="card rcfa" id="rcfaCard"><h3>Ranger test (RCFA) readiness</h3>
+    <div class="note">Stage ${st.n} of 5 · <b>${esc(st.name)}</b>. Next gate: ${esc(st.next)}.${testWeek ? ' <b>Test week:</b> log your benchmarks this week.' : ` Test weeks: ${RCFA_TEST_WEEKS.join(', ')}.`}</div>
+    <div class="bm-list">${rows}</div>
+    <div class="grid-form bm-form"><label><span class="field-label">Test</span><select id="bmTest">${RCFA_TESTS.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label>
+      <label><span class="field-label">Result (mm:ss, reps or min)</span><input id="bmVal" type="text" inputmode="decimal" placeholder="e.g. 34:30 or 4"></label>
+      <label><span class="field-label">2-mile split (4-mile only)</span><input id="bmSplit" type="text" inputmode="decimal" placeholder="e.g. 16:50"></label>
+      <label><span class="field-label">Date</span><input id="bmDate" type="date" value="${k}"></label>
+      <label class="full"><span class="field-label">Notes</span><input id="bmNotes" type="text" placeholder="Treadmill or outdoor, boots, how it felt"></label></div>
+    <div class="submit-row"><button class="primary" data-act="bm-save">Log result</button><span class="note" id="bmMsg"></span></div>
+    ${recent.length ? `<div class="last" style="margin-top:8px">${recent.map(([id, b]) => { const t = RCFA_TESTS.find(x => x.id === b.test); return `<div>${esc(shortDate(b.date))} · ${esc(t ? t.name : b.test)}: ${esc(t ? benchVal(t, b.value) : b.value)}${b.split ? ` (${fmtSecs(b.split)} at 2 mi)` : ''}${b.notes ? ` · ${esc(b.notes)}` : ''} <button class="mini" data-act="bm-del" data-id="${esc(id)}">Delete</button></div>`; }).join('')}</div>` : ''}
+  </div>`;
+}
+function benchRows() {
+  const rows = [['Date', 'Test', 'Result', 'Unit', '2-mile Split', 'Standard', 'Met', 'Notes', 'Logged At']];
+  Object.values(benchLog).sort((a, b) => a.date.localeCompare(b.date)).forEach(b => { const t = RCFA_TESTS.find(x => x.id === b.test); if (!t) return;
+    rows.push([b.date, t.name, benchVal(t, b.value), t.kind === 'time' ? 'mm:ss' : t.kind, b.split ? fmtSecs(b.split) : '', t.goal == null ? '' : benchVal(t, t.goal) + (t.est ? ' (est.)' : ''), t.goal == null ? '' : benchMet(t, b) ? 'Yes' : 'No', b.notes || '', stamp(b.at)]); });
+  const st = rcfaStage(); rows.push(['', 'Stage', `${st.n} ${st.name}`, '', '', '', '', `Next gate: ${st.next}`, '']);
+  return rows;
+}
+main.addEventListener('click', e => {
+  const b = e.target.closest('[data-act="bm-save"], [data-act="bm-del"]'); if (!b) return;
+  if (b.dataset.act === 'bm-del') { if (!confirm('Delete this result?')) return; delete benchLog[b.dataset.id]; lsSet(LS.bench, benchLog); if (db) db.collection('benchmarks').doc(b.dataset.id).delete().catch(() => {}); sheetsPublishSoon(); renderNow(); return; }
+  const t = RCFA_TESTS.find(x => x.id === document.getElementById('bmTest').value), raw = document.getElementById('bmVal').value, msg = document.getElementById('bmMsg');
+  const value = t.kind === 'time' ? parseSecs(raw) : num(raw), split = t.split ? parseSecs(document.getElementById('bmSplit').value) : null, date = document.getElementById('bmDate').value || todayKey();
+  if (!(value > 0) && !(t.kind === 'reps' && value === 0)) { msg.textContent = t.kind === 'time' ? 'Enter a time such as 34:30.' : 'Enter a number.'; return; }
+  const id = `${date}_${t.id}_${Date.now().toString(36)}`;
+  benchLog[id] = { date, test:t.id, value, ...(split ? { split } : {}), notes:document.getElementById('bmNotes').value.trim(), at:nowIso() };
+  lsSet(LS.bench, benchLog); if (db) db.collection('benchmarks').doc(id).set(benchLog[id]).catch(() => {});
+  sheetsPublishSoon(); renderNow();
+});
+// Training days: which weekdays the six sessions rotate over (synced as config/schedule).
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function scheduleCard() {
+  return `<div class="card" id="schedCard"><h3>Training days</h3><div class="note">The six sessions rotate over these days in order. A session you miss moves to your next training day instead of being lost; other days are rest days.</div>
+    <div class="sched-days">${DOW.map((d, i) => `<label class="sched-day"><input type="checkbox" value="${i}" ${trainDays && trainDays.includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
+    <div class="submit-row"><button class="primary" data-act="sched-save">Save training days</button><span class="note" id="schedMsg"></span></div></div>`;
+}
+function setTrainDays(days) {
+  trainDays = days; lsSet(SCHED_LS, { days }); resetCal();
+  const today = todayKey();
+  for (const id of Object.keys(drafts)) { const [k, ty] = id.split('_'); if (k >= today && TYPES[ty] && !hasData(drafts[id])) delete drafts[id]; }
+  saveDraftsSoon(); renderCalendar(); renderNow(); sheetsPublishSoon();
+}
+main.addEventListener('click', e => {
+  if (!e.target.closest('[data-act="sched-save"]')) return;
+  const days = [...document.querySelectorAll('#schedCard input:checked')].map(x => +x.value).sort();
+  if (days.length < 2) { document.getElementById('schedMsg').textContent = 'Pick at least two days.'; return; }
+  setTrainDays(days); if (db) db.doc('config/schedule').set({ days }).catch(() => {});
+});
+
 function renderProgress() {
   const { lo, hi } = rangeBounds(pr.range, todayKey()), today = hi; // `today` below means the last day of the selected range
   let h = `<div class="dayhead"><h2>Progress</h2><div class="head-ctrls">${rangeControls()}</div></div>`;
@@ -2937,6 +3089,8 @@ function renderProgress() {
   if (alerts.length) {
     h += `<div class="trend-alerts">${alerts.map(a => `<div class="trend-alert ${a.type}">${a.msg}</div>`).join('')}</div>`;
   }
+
+  h += rcfaCard();
 
   // Consistency
   const sc = streakAndConsistency();
@@ -3281,14 +3435,16 @@ function subscribeNew() {
   sub('body', () => bodyLog, m => { bodyLog = m; }, LS.body);
   sub('meals', () => mealLog, m => { mealLog = m; }, LS.meals);
   sub('foods', () => foods, m => { foods = m; }, LS.foods);
+  sub('benchmarks', () => benchLog, m => { benchLog = m; }, LS.bench);
+  db.doc('config/schedule').onSnapshot(s => { const d = s.exists && s.data(); if (d && Array.isArray(d.days) && d.days.length >= 2 && canon(d.days) !== canon(trainDays)) { trainDays = d.days; lsSet(SCHED_LS, { days:d.days }); resetCal(); afterSnap(); } }, () => {});
   db.doc('config/machines').onSnapshot(s => { if (s.exists) { machineReg = MachineLib.normalize(s.data()); lsSet(MACH_LS, machineReg); resetCal(); afterSnap(); } }, () => {});
   db.doc('config/plan').onSnapshot(s => { if (s.exists) { plan = s.data(); lsSet(LS.plan, plan); afterSnap(); } }, () => {});
   // config/program: use it when it exists and validates. When the store has none after a real sync, seed it from the built-in program.
   let seeded = false;
   db.doc('config/program').onSnapshot(s => {
-    if (s.exists) { const d = s.data(); if (applyProgram(d)) lsSet(PROGRAM_LS, d); afterSnap(); return; }
-    if (PROGRAM.source !== 'built-in') { applyProgram(ProgramLib.BUILTIN); try { localStorage.removeItem(PROGRAM_LS); } catch {} afterSnap(); }
-    if (!seeded) { seeded = true; db.doc('config/program').set(ProgramLib.BUILTIN).catch(() => {}); }
+    if (s.exists) { const d0 = s.data(), d = upgradeProgram(d0); if (applyProgram(d)) lsSet(PROGRAM_LS, d); if (d !== d0) db.doc('config/program').set(d).catch(() => {}); afterSnap(); return; }
+    if (PROGRAM.source !== 'built-in') { applyProgram(ProgramLib.DEFAULT); try { localStorage.removeItem(PROGRAM_LS); } catch {} afterSnap(); }
+    if (!seeded) { seeded = true; db.doc('config/program').set(ProgramLib.DEFAULT).catch(() => {}); }
   }, () => {});
   sub('applied-plans', () => appliedPlans, m => { appliedPlans = m; }, LS.applied);
 }
@@ -3365,7 +3521,7 @@ function programStatus() {
 }
 function resetProgram() {
   if (!confirm('Replace the current program with the built-in program? Your logged workouts are not changed.')) return;
-  const doc = { ...clone(ProgramLib.BUILTIN), version: PROGRAM.version + 1 };
+  const doc = { ...clone(ProgramLib.DEFAULT), version: PROGRAM.version + 1 };
   applyProgram(doc); lsSet(PROGRAM_LS, doc);
   if (db) db.doc('config/program').set(doc).catch(() => {});
   renderCalendar(); renderNow();
@@ -3382,12 +3538,12 @@ function syncCard() {
       ${DriveDB.linked() && st !== 'needs-auth' ? `<button class="mini" data-act="sync-now">Sync now</button><button class="mini" data-act="sync-off">Disconnect</button>` : `<button class="primary" data-act="sync-on" style="margin-left:0">Connect Google Drive</button>`}
       <button class="mini" data-act="bk-export">Export backup</button><button class="mini" data-act="bk-import">Import backup file</button><button class="mini" data-act="bk-paste">Paste backup text</button>
       <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    </div>${programStatus()}${bkPasteOpen ? `<textarea id="bkText" placeholder="Paste the backup text here" style="width:100%;min-height:120px;margin-top:10px;font-family:var(--mono);font-size:.72rem"></textarea><div class="export-row" style="margin:8px 0 0"><button class="primary" data-act="bk-paste-go" style="margin-left:0">Import</button><button class="mini" data-act="bk-paste-close">Cancel</button></div>` : ''}</div>`;
+    </div>${programStatus()}${scheduleCard()}${bkPasteOpen ? `<textarea id="bkText" placeholder="Paste the backup text here" style="width:100%;min-height:120px;margin-top:10px;font-family:var(--mono);font-size:.72rem"></textarea><div class="export-row" style="margin:8px 0 0"><button class="primary" data-act="bk-paste-go" style="margin-left:0">Import</button><button class="mini" data-act="bk-paste-close">Cancel</button></div>` : ''}</div>`;
 }
 // The backup always carries config/program: the stored one, or the built-in program (u:0, so any real edit wins on restore).
 function backupText() {
   const b = JSON.parse(DriveDB.exportJSON());
-  if (!b.docs['config/program'] || b.docs['config/program'].d == null) b.docs['config/program'] = { u: 0, d: ProgramLib.BUILTIN };
+  if (!b.docs['config/program'] || b.docs['config/program'].d == null) b.docs['config/program'] = { u: 0, d: ProgramLib.DEFAULT };
   return JSON.stringify(b);
 }
 // Restores a backup. A program document that fails validation is skipped (the rest still imports) and reported.
@@ -3449,6 +3605,9 @@ function programRows() {
   const rows = [PROGRAM_COLS], add = o => rows.push(PROGRAM_COLS.map(c => o[c] ?? ''));
   const p = PROGRAM, rest = r => (typeof r === 'number' ? [r, r] : [r.low, r.high]);
   add({ Area:'Meta', Name:'start date (Day 1, PUSH A)', 'Cue / Target':keyOf(START) }); add({ Area:'Meta', Name:'rest days inserted (everything after shifts a day later)', 'Cue / Target':REST_DAYS.join(', ') }); add({ Area:'Meta', Name:'weeks', 'Cue / Target':`${PROGRAM_WEEKS} program weeks of 7 training days from Day 1 (the inserted rest days do not count); the last day is ${programEnd()}` });
+  const nextSessions = []; for (let d = todayKey(), n = 0; n < 60 && nextSessions.length < 8; d = addDays(d, 1), n++) { const i = programInfo(d); if (i.status === 'active' && i.session !== 'REST') nextSessions.push(`${d} ${i.session}`); }
+  add({ Area:'Meta', Name:'training days', 'Cue / Target':trainDays ? `${trainDays.map(i => DOW[i]).join(', ')}: the six sessions rotate over these days and a missed session rolls forward to the next one` : 'fixed 7-day cycle (six sessions, then a rest day)' });
+  add({ Area:'Meta', Name:'next sessions', 'Cue / Target':nextSessions.join(', ') });
   add({ Area:'Meta', Name:'week start dates', 'Cue / Target':Array.from({ length:PROGRAM_WEEKS }, (_, w) => `${w + 1}: ${dateOfDay(w * 7)}`).join(', ') });
   add({ Area:'Meta', Name:'published at', 'Cue / Target':stamp(nowIso()) }); add({ Area:'Meta', Name:'version', 'Cue / Target':p.version }); add({ Area:'Meta', Name:'source', 'Cue / Target':p.source });
   add({ Area:'Meta', Name:'deloadWeeks (pull-forward)', 'Cue / Target':(p.deloadWeeks || []).join(', ') });
@@ -3494,7 +3653,7 @@ function machineRows() {
 function sheetTables() {
   resetCal();
   const pad = rows => rows.map(r => r.length >= rows[0].length ? r : [...r, ...Array(rows[0].length - r.length).fill('')]);
-  return { Workouts: pad(workoutRows(Object.values(workouts))), Body: bodyRows(), Meals: mealRows(), Fatigue: fatigueRows(), Program: programRows(), 'Meal Plan': mealPlanRows(), Machines: machineRows() };
+  return { Workouts: pad(workoutRows(Object.values(workouts))), Body: bodyRows(), Meals: mealRows(), Fatigue: fatigueRows(), Program: programRows(), 'Meal Plan': mealPlanRows(), Machines: machineRows(), Benchmarks: benchRows() };
 }
 const sheetsPublishSoon = () => { try { window.SheetsSync?.schedule(); } catch {} };
 const sheetsOn = () => !!(window.SheetsSync && window.PlanProposal && !window.claude?.use);
