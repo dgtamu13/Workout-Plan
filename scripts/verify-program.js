@@ -129,7 +129,7 @@ check('RCFA program validates and adds chin-ups, runs, test skills and prehab', 
   for (const c of Object.values(R.core.circuits)) assert.ok(c.exercises.reduce((n, e) => n + e.sets, 0) <= 12, 'a core circuit stays about 10 to 12 minutes');
   assert.deepStrictEqual(ProgramLib.BUILTIN.version, 1, 'v1 is unchanged');
 });
-check('An untouched stored copy of the v1 built-in upgrades to v2 (keeping pull-forward deloads); edited or agent programs do not', () => {
+check('A stored built-in program that was never changed upgrades to v2 (any older built-in version, keeping pull-forward deloads); manual and agent programs do not', () => {
   const c3 = { console, Math, Date, JSON, Object, Array, Set, Map, Number, String, RegExp, localStorage: ctx.localStorage, location: { hash: '' }, ProgramLib, MachineLib: require('../docs/machines.js') };
   vm.createContext(c3); vm.runInContext(`const addDays = (k, n) => { const d = fromKey(k); d.setDate(d.getDate() + n); return keyOf(d); }; const daysBetween = (a, b) => 0;\n${code}`, c3);
   const up = d => JSON.parse(JSON.stringify(c3.upgradeProgram(d)));
@@ -137,7 +137,11 @@ check('An untouched stored copy of the v1 built-in upgrades to v2 (keeping pull-
   const a = up(v1); assert.strictEqual(a.version, 2); assert.strictEqual(a.sessions['PULL A'].exercises[0].name, 'Strict Chin-Up');
   const reordered = JSON.parse(JSON.stringify({ cardio: v1.cardio, core: v1.core, sessions: v1.sessions, source: 'built-in', version: 3, deloadWeeks: ['2027-01-05'] }));
   const b = up(reordered); assert.strictEqual(b.version, 4); assert.deepStrictEqual(b.deloadWeeks, ['2027-01-05'], 'key order does not matter; pull-forwards kept');
-  const edited = JSON.parse(JSON.stringify(v1)); edited.sessions['PUSH A'].exercises[0].sets = 5; assert.strictEqual(up(edited).version, 1);
+  // The real case: a program stored from an earlier built-in release, before movement patterns existed.
+  const old = JSON.parse(JSON.stringify(v1)); Object.values(old.sessions).forEach(s => s.exercises.forEach(e => delete e.pattern)); old.sessions['LEGS A'].exercises[1].cue = 'an older cue';
+  assert.strictEqual(up(old).version, 2); assert.strictEqual(up(old).sessions['PULL B'].exercises[2].name, 'Weighted Chin-Ups');
+  assert.strictEqual(up(JSON.parse(JSON.stringify(ProgramLib.DEFAULT))).version, 2, 'already the current built-in: left alone');
+  const edited = JSON.parse(JSON.stringify(v1)); edited.sessions['PUSH A'].exercises[0].sets = 5; edited.source = 'manual'; assert.strictEqual(up(edited).version, 1);
   assert.strictEqual(up({ ...v1, source: 'agent' }).source, 'agent');
   assert.strictEqual(vm.runInContext('PROGRAM.version', c3), 2, 'the app starts on the v2 program');
 });

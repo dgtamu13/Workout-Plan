@@ -686,7 +686,7 @@ const SESSIONS = CYCLE.slice(0, 6);
 const TYPES = { lift:'Lifting', core:'Core', cardio:'Cardio' };
 
 // The program comes from the `config/program` document when one exists and is valid, else from the built-in ProgramLib.DEFAULT.
-// A stored copy of the old built-in program that was never edited is upgraded to the current built-in (keeping pull-forward deloads).
+// A stored built-in program that was never changed by you or the agent is upgraded to the current built-in (keeping pull-forward deloads).
 // Row formats the rest of the app uses (liftRows() applies the phase and deload changes for a date on top of these Phase 1 tables):
 //   LIFTING[session] = [name, method, sets, reps, rest, cue, kind]  kind: C compound · P primary (strength day) · S secondary · I isolation
 //   CORE[session] = [name, sets, target] · CARDIO[session] = { type, duration, rounds, maxRounds, recommended, alts, protocol, note, ... } · Z2 = [low, high] bpm
@@ -704,9 +704,11 @@ function applyProgram(doc) {
 applyProgram(ProgramLib.DEFAULT);
 const canon = v => Array.isArray(v) ? `[${v.map(canon).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',')}}` : JSON.stringify(v);
 const progBody = d => canon([d.sessions, d.core, d.cardio]);
+// A stored program whose source is still "built-in" was never changed by you or the agent (those set source to manual or agent), so it
+// follows the app's built-in program: it is replaced when it differs from the current one, whatever older built-in version it came from.
 function upgradeProgram(doc) {
-  const D = ProgramLib.DEFAULT, B = ProgramLib.BUILTIN;
-  if (!doc || D === B || doc.source !== 'built-in' || progBody(doc) !== progBody(B)) return doc;
+  const D = ProgramLib.DEFAULT;
+  if (!doc || doc.source !== 'built-in' || progBody(doc) === progBody(D)) return doc;
   return { ...clone(D), version: Math.max(D.version, (doc.version || 1) + 1), ...(doc.deloadWeeks ? { deloadWeeks: doc.deloadWeeks } : {}) };
 }
 
