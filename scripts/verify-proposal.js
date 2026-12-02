@@ -106,13 +106,14 @@ check('A calorie change of exactly 150 (up or down) is allowed, on either target
 });
 const kcalRec = (appliedAt, extra = {}) => ({ id: 'p1', generatedAt: '2026-10-26T20:00:00Z', appliedAt, accepted: [{ id: 'meals/targets/training/kcal' }], rejected: [], ...extra });
 const NOW = Date.parse('2026-11-02T20:00:00Z'), withApplied = (...recs) => ({ ...ctx(), applied: recs, now: NOW });
-check('Calorie lockout: a calorie change within 14 days of the last one is rejected, with the date it ends', () => {
-  const r = review(EXAMPLE, withApplied(kcalRec('2026-10-27T12:00:00Z')));
-  assert.ok(!r.ok && /calories were last changed on 2026-10-27; the 14-day lockout between calorie changes runs until 2026-11-10/.test(r.errors.join()), r.errors.join());
+check('Calorie lockout: a calorie change within 5 days of the last one is rejected, with the date it ends', () => {
+  const r = review(EXAMPLE, withApplied(kcalRec('2026-10-30T12:00:00Z')));
+  assert.ok(!r.ok && /calories were last changed on 2026-10-30; the 5-day lockout between calorie changes runs until 2026-11-04/.test(r.errors.join()), r.errors.join());
 });
-check('Calorie lockout: allowed from exactly 14 days after the last change', () => {
-  assert.ok(review(EXAMPLE, withApplied(kcalRec('2026-10-19T20:00:00Z'))).ok, 'generatedAt 2026-11-02T20:00 is 14 days after 10-19T20:00');
-  assert.ok(!review(EXAMPLE, withApplied(kcalRec('2026-10-19T20:00:01Z'))).ok, 'one second short');
+check('Calorie lockout: allowed from exactly 5 days after the last change, so a weekly plan is never blocked', () => {
+  assert.ok(review(EXAMPLE, withApplied(kcalRec('2026-10-28T20:00:00Z'))).ok, 'generatedAt 2026-11-02T20:00 is 5 days after 10-28T20:00');
+  assert.ok(!review(EXAMPLE, withApplied(kcalRec('2026-10-28T20:00:01Z'))).ok, 'one second short');
+  assert.ok(review(EXAMPLE, withApplied(kcalRec('2026-10-26T04:00:00Z'))).ok, 'a plan accepted the day after the previous Sunday run leaves the next Sunday run free to change calories');
 });
 check('Calorie lockout: undone plans, plans without an accepted calorie change, and unchanged calories do not count', () => {
   assert.ok(review(EXAMPLE, withApplied(kcalRec('2026-10-30T12:00:00Z', { undoneAt: '2026-10-31T00:00:00Z' }))).ok);
@@ -122,11 +123,11 @@ check('Calorie lockout: undone plans, plans without an accepted calorie change, 
 });
 check('Calorie lockout: a future-dated generatedAt cannot skip it (the real clock counts too)', () => {
   const f = mut(x => { x.generatedAt = '2027-06-01T00:00:00Z'; });
-  const r = review(f, { ...withApplied(kcalRec('2027-05-25T12:00:00Z')), now: Date.parse('2027-05-27T00:00:00Z') });
-  assert.ok(!r.ok && /last changed on 2027-05-25/.test(r.errors.join()), r.errors.join());
+  const r = review(f, { ...withApplied(kcalRec('2027-05-30T12:00:00Z')), now: Date.parse('2027-05-31T00:00:00Z') });
+  assert.ok(!r.ok && /last changed on 2027-05-30/.test(r.errors.join()), r.errors.join());
   const stale = review(mut(x => { x.generatedAt = '2026-10-01T00:00:00Z'; }), { ...withApplied(kcalRec('2026-10-30T12:00:00Z')), now: Date.parse('2026-11-02T20:00:00Z') });
   assert.ok(!stale.ok && /last changed on 2026-10-30/.test(stale.errors.join()), 'a backdated file is judged by the real clock');
-  assert.ok(review(f, { ...withApplied(kcalRec('2026-10-30T12:00:00Z')), now: Date.parse('2026-11-20T00:00:00Z') }).ok, 'allowed once 14 days have really passed');
+  assert.ok(review(f, { ...withApplied(kcalRec('2026-10-30T12:00:00Z')), now: Date.parse('2026-11-20T00:00:00Z') }).ok, 'allowed once the gap has really passed');
 });
 check('Calorie lockout: the most recent calorie change decides', () => {
   const r = review(EXAMPLE, withApplied(kcalRec('2026-09-01T12:00:00Z'), kcalRec('2026-10-30T12:00:00Z', { id: 'p2' })));
@@ -298,9 +299,9 @@ check('PLAN_SCHEMA.md has a full example identical to the shipped example file, 
 });
 check('The limits table in PLAN_SCHEMA.md matches the limits in the code', () => {
   const md = fs.readFileSync(path.join(root, 'PLAN_SCHEMA.md'), 'utf8');
-  assert.deepStrictEqual(P.LIMITS, { hiitRounds: 16, zone2Minutes: 60, kcalStep: 150, lockoutDays: 14, hiitSessions: 4, stallSessions: 3, zone2Hr: [136, 148], autoSets: 1, autoReps: 2, autoRestSec: 30 });
+  assert.deepStrictEqual(P.LIMITS, { hiitRounds: 16, zone2Minutes: 60, kcalStep: 150, lockoutDays: 5, hiitSessions: 4, stallSessions: 3, zone2Hr: [136, 148], autoSets: 1, autoReps: 2, autoRestSec: 30 });
   assert.ok(/more than 1 set, a rep-range end by more than 2, or rest by more than 30 sec/.test(md));
-  assert.ok(/At most 16/.test(md) && /At most 60 minutes/.test(md) && /at most 150 kcal/.test(md) && /14 days/.test(md) && /136–148/.test(md));
+  assert.ok(/At most 16/.test(md) && /At most 60 minutes/.test(md) && /at most 150 kcal/.test(md) && /5 days/.test(md) && /136–148/.test(md));
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

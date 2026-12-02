@@ -115,7 +115,7 @@ Limits checked against the current plan:
 
 - **Protein is never changed.** `p` must equal the current value, or be left out.
 - **Each calorie target may move by at most 150 kcal** from its current value.
-- **2-week lockout.** A `kcal` change is rejected if a calorie target change was applied less than 14 days before `generatedAt` or before today, whichever is later (a future-dated file cannot skip it) (a plan where you rejected the calorie change, or that you undid, does not count). The error says when the lockout ends. Carbs, fat and menu changes are still allowed during the lockout; leave `kcal` unchanged or out of the file.
+- **Weekly lockout (5 days).** At most one calorie change a week: a `kcal` change is rejected if a calorie target change was applied less than 5 days before `generatedAt` or before today, whichever is later (a future-dated file cannot skip it) (a plan where you rejected the calorie change, or that you undid, does not count). The error says when the lockout ends. Carbs, fat and menu changes are still allowed during the lockout; leave `kcal` unchanged or out of the file.
 
 Every meal change needs your approval (see below), whatever the file's tag says.
 
@@ -178,7 +178,7 @@ Entries the agent tags `approval` start unaccepted. In addition, the app **alway
 | HIIT rounds | At most 16, and HIIT only on push and pull sessions. |
 | Zone 2 duration | At most 60 minutes, with `hrLow`/`hrHigh` inside 136–148 bpm. |
 | Protein | Must not change. |
-| Calories | A change of at most 150 kcal per target (training and rest are separate targets), and not within 14 days of the last applied calorie change. |
+| Calories | A change of at most 150 kcal per target (training and rest are separate targets), and not within 5 days of the last applied calorie change (one change a week). |
 | Stall swaps | One exercise out and one in, at most one swap per session per week. The new exercise must have the same first `muscleGroup` and the same `pattern` as the one it replaces. Your logs must show the removed exercise, in that same session, missing the top of its rep range in each of its last 3 logged sessions (deload-week and low-readiness sessions are not counted, the same as the app's own progression). |
 | HIIT sessions | At most 4 HIIT sessions a week after the change. |
 | Reasons | Every change needs a `changeLog` entry. |

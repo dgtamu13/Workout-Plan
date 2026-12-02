@@ -2500,7 +2500,7 @@ const leanOf = e => num(e.weight) > 0 && num(e.bf) > 0 ? e.weight * (1 - e.bf / 
 const fatOf = e => num(e.weight) > 0 && num(e.bf) > 0 ? e.weight * e.bf / 100 : null;
 
 // Goal: lean recomposition. Lose about 0.4 to 1 lb a week (0.75 target) while keeping or adding muscle, so most of what comes off is fat.
-// Negative = losing. Calories are changed by the weekly plan (up to 150 kcal, with the 14-day gap), never by this advice alone.
+// Negative = losing. Calories are changed by the weekly plan (up to 150 kcal, one change a week), never by this advice alone.
 const RATE_BAND = [-1.0, -0.4], RATE_TARGET = -0.75, FAST_LOSS = -1.2;
 function bodyCoach(k) {
   const list = bodyEntries().filter(e => e.date <= k);
