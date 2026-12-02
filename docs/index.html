@@ -621,7 +621,7 @@ body.resting .main { padding-bottom:120px; }
 <div class="cal">
   <div class="wrap">
     <div class="cal-top">
-      <div class="brand"><svg class="emblem e-dark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="24" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(0 24 24)"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(60 24 24)"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(120 24 24)"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(180 24 24)"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(240 24 24)"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(300 24 24)"/></svg><svg class="emblem e-light" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M24 2 L26.6 30 L24 46 L21.4 30 Z"/><path fill="currentColor" d="M16 4 C4 9 0 24 6 36 L9 34 L9.5 41 L13 37.5 L15.5 45 L19 38 C10 32 8 17 16 4 Z"/><path fill="currentColor" d="M32 4 C44 9 48 24 42 36 L39 34 L38.5 41 L35 37.5 L32.5 45 L29 38 C38 32 40 17 32 4 Z"/></svg><div><h1><span class="t-dark">Imperial Training Command</span><span class="t-light">Rebel Training Command</span></h1><div class="brand-sub"><span class="t-dark">Operative · Lean bulk campaign</span><span class="t-light">Commander · Lean bulk campaign</span></div></div></div>
+      <div class="brand"><svg class="emblem e-dark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="24" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(0 24 24)"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(60 24 24)"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(120 24 24)"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(180 24 24)"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(240 24 24)"/><rect x="22" y="5" width="4" height="11" fill="currentColor" transform="rotate(300 24 24)"/></svg><svg class="emblem e-light" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M24 2 L26.6 30 L24 46 L21.4 30 Z"/><path fill="currentColor" d="M16 4 C4 9 0 24 6 36 L9 34 L9.5 41 L13 37.5 L15.5 45 L19 38 C10 32 8 17 16 4 Z"/><path fill="currentColor" d="M32 4 C44 9 48 24 42 36 L39 34 L38.5 41 L35 37.5 L32.5 45 L29 38 C38 32 40 17 32 4 Z"/></svg><div><h1><span class="t-dark">Imperial Training Command</span><span class="t-light">Rebel Training Command</span></h1><div class="brand-sub"><span class="t-dark">Operative · Lean recomp</span><span class="t-light">Commander · Lean recomp</span></div></div></div>
       <div class="top-ctrls">
       <button class="today-btn" id="syncBtn" type="button" data-state="off">Sync</button>
       <div class="side-switch" role="group" aria-label="Theme">
@@ -2515,20 +2515,24 @@ function slope(list, k, days, f, minN = 3, minSpan = 7) {
 const leanOf = e => num(e.weight) > 0 && num(e.bf) > 0 ? e.weight * (1 - e.bf / 100) : null;
 const fatOf = e => num(e.weight) > 0 && num(e.bf) > 0 ? e.weight * e.bf / 100 : null;
 
+// Goal: lean recomposition. Lose about 0.4 to 1 lb a week (0.75 target) while keeping or adding muscle, so most of what comes off is fat.
+// Negative = losing. Calories are changed by the weekly plan (up to 150 kcal, one change a week), never by this advice alone.
+const RATE_BAND = [-1.0, -0.4], RATE_TARGET = -0.75, FAST_LOSS = -1.2;
 function bodyCoach(k) {
   const list = bodyEntries().filter(e => e.date <= k);
-  const band = plan?.rateBand || [0.1, 0.5];
   const t = slope(list, k, 21, 'weight', 4, 7);
   const w = slope(list, k, 28, 'waist', 2, 14);
   if (!t) return { cls:'', text:'Weigh in every morning after the bathroom, before food or water. The trend needs about 10 days of weigh-ins before it can tell you anything; single readings swing 1–2 lb with water and the scale\'s body-fat number swings with hydration.' };
   const rate = t.perWeek, wc = w ? w.perWeek * 4 : null;
   const rs = `${sgn(rate, 2)} lb/week over the last ${t.span} days`;
-  if (rate > band[1] && wc !== null && wc >= 0.5) return { cls:'warn', text:`Trending ${rs}, and your waist is up ${wc.toFixed(1)} in over 4 weeks. Much of that gain is probably fat. Cut 100 kcal from carbs: about 30 g less dry rice or pasta per day.` };
-  if (rate > band[1]) return { cls:'warn', text:`Trending ${rs}, above the ${band[0]}–${band[1]} lb target. If it holds for another week, cut 100 kcal from carbs: about 30 g less dry rice or pasta per day.` };
-  if (rate < 0) return { cls:'warn', text:`Trending ${rs}. You're losing weight on a bulk. Add 100 kcal of carbs: about 30 g more dry rice or pasta per day.` };
-  if (rate < band[0] && t.span >= 18) return { cls:'warn', text:`Trending ${rs}, which is flat. Add 100 kcal of carbs: about 30 g more dry rice or pasta per day.` };
-  if (wc !== null && wc >= 0.75) return { cls:'warn', text:`Weight is on target (${rs}), but your waist is up ${wc.toFixed(1)} in over 4 weeks. Hold calories and check again next week.` };
-  return { cls:'good', text:`On target: ${rs}, inside the ${band[0]}–${band[1]} lb/week band. Keep calories where they are.` };
+  const carbs = n => `about ${Math.abs(n)} g ${n > 0 ? 'less' : 'more'} dry rice or pasta per day`;
+  if (rate > 0.1 && wc !== null && wc >= 0.5) return { cls:'warn', text:`Trending ${rs} and your waist is up ${wc.toFixed(1)} in over 4 weeks. That is mostly fat. Cut 100 kcal from carbs (${carbs(30)}) and add easy steps.` };
+  if (rate > 0.1) return { cls:'warn', text:`Trending ${rs}. The goal is to lose about ${Math.abs(RATE_TARGET)} lb a week. Cut 100 to 150 kcal from carbs (${carbs(30)}) if this holds another week.` };
+  if (rate >= RATE_BAND[1] + 0.15 && t.span >= 14) return { cls:'warn', text:`Trending ${rs}: slower than the ${Math.abs(RATE_BAND[1])} to ${Math.abs(RATE_BAND[0])} lb a week you are aiming for. Check that every meal is logged; if it is, a 100 to 150 kcal trim is next (${carbs(30)}).` };
+  if (rate < FAST_LOSS) return { cls:'warn', text:`Trending ${rs}: too fast to keep muscle. Add 100 to 150 kcal of carbs (${carbs(-40)}) and keep the weights heavy.` };
+  if (rate < RATE_BAND[0]) return { cls:'warn', text:`Trending ${rs}: a little fast. Hold calories and watch your strength; if lifts start dropping, add 100 kcal.` };
+  if (wc !== null && wc <= -0.5) return { cls:'good', text:`On target: ${rs}, and your waist is down ${Math.abs(wc).toFixed(1)} in over 4 weeks. That is fat coming off. Keep calories where they are.` };
+  return { cls:'good', text:`On target: ${rs}, inside the ${Math.abs(RATE_BAND[1])} to ${Math.abs(RATE_BAND[0])} lb/week loss band. Keep calories where they are and log your waist weekly.` };
 }
 function getBodyDraft(k) {
   const id = `${k}_body`;
@@ -3118,8 +3122,8 @@ function renderProgress() {
   }
   const bdays = list.length ? dayRange(list[0].date, today) : [];
   h += `<div class="charts">`;
-  h += chartCard('chWeight', 'Bodyweight', 'Daily readings, 7-day average, and the +0.25 lb/week target line', list.some(e => num(e.weight)), 'Log a few morning weigh-ins on the Body tab.', t => {
-    const rate = plan?.rateTarget ?? 0.25, a0 = first;
+  h += chartCard('chWeight', 'Bodyweight', 'Daily readings, 7-day average, and the −0.75 lb/week target line', list.some(e => num(e.weight)), 'Log a few morning weigh-ins on the Body tab.', t => {
+    const rate = RATE_TARGET, a0 = first;
     return { type:'line', data:{ labels:bdays.map(shortDate), datasets:[
       { label:'Daily', data:bdays.map(d => num(bodyLog[d]?.weight)), showLine:false, pointRadius:3, pointBackgroundColor:t.fg3, borderColor:t.fg3 },
       { label:'7-day avg', data:bdays.map(d => { const v = avg7(all, d); return v ? r1(v) : null; }), borderColor:t.accent, backgroundColor:t.accent, pointRadius:0, borderWidth:2.5, tension:.3, spanGaps:true },

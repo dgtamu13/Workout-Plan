@@ -1,8 +1,22 @@
 # Training Agent Spec (v0.4)
 
-Operating assumption: **lean bulk**, target gain **+0.25 lb/week**, band **0.1–0.5 lb/week**. All deficit language in older docs is stale.
+Operating assumption (from Dec 2026): **lean recomposition**. The user wants to build muscle and see their abs (obliques, serratus and traps especially), and to pass the Ranger Combat Fitness Assessment. Bodyweight should come down about **0.4 to 1.0 lb a week (0.75 target)** while lean mass is kept or grown, so that **most of the weight lost is fat and most of the weight left is lean muscle**. There is no fixed goal weight: the user would rather stay a little above 160 lb with more muscle than hit a number. The lean bulk (+0.25 lb/week) and the "deficit language is stale" note of v0.1 to v0.3 are retired.
 
 The agent runs **once a week, Sunday at 10 pm Eastern**. It reads the Training Calendar Sheet, looks at every session logged since Day 1 for each workout type (lifting, core, cardio), works out how each exercise is trending (loads, reps, sets, rest, readiness, notes, machines, skipped workouts), optimizes the coming program week's weight, sets, reps and rest time, and writes the plan into the Sheet's `Plan` tab, plus a readable "what changed and why" note in the "Training Calendar Data" folder in Drive. The app validates the file and shows every change to the user, who accepts or rejects each one. The exact file format is in [PLAN_SCHEMA.md](PLAN_SCHEMA.md); this document says what the agent should decide and why.
+
+## What changed in v0.5: body composition drives calories
+
+- **Weekly cadence.** The calorie lockout is shortened from 14 days to one change a week (5 days between an applied change and the next plan), at the user's request, so the Sunday run can adjust calories every week.
+- **Weekly calorie review.** Every Sunday run, decide the next week's calorie targets from the whole picture, not the scale alone: the 7-day average weight trend, **lean mass and fat mass** from the Body tab (bioimpedance is noisy: weigh the 3-4 week trend, never a single reading), **waist** (ask the user to log it weekly if it is blank), strength and rep trends on the main lifts, run progress, readiness, and adherence (are meals being logged? Meals are logged from Dec 2026 on; if fewer than 5 of the last 7 days are logged, say that the calorie picture is unreliable and hold).
+- **Decision rules** (a change is +/-100 to 150 kcal, protein stays 200 g, always an approval item, and the app allows at most one calorie change a week (5 days between an applied change and the next plan); if the gap is still open, put the call in the plan's `note`):
+  - Losing 0.4-1.0 lb/week and strength holding or rising: no change.
+  - Losing less than 0.25 lb/week (or gaining) for 2 weeks with meals logged: trim 100-150 kcal.
+  - Losing more than 1.2 lb/week, or main lifts falling for 2 weeks, or readiness averaging 2.5 or lower: add 100-150 kcal (carbs) back.
+  - Over a 4-week window, if less than about 60% of the weight lost was fat (lean mass falling while weight falls), slow the deficit and say so.
+  - Waist down with weight flat is a successful recomposition: hold.
+  - Run weeks and test weeks (Benchmarks) need fuel: do not trim in a deload or test week.
+- **Distribution.** Put carbs around training days and keep rest-day calories lower; trim carbs first, fat second.
+- **Current numbers (Dec 2).** Targets are 2,500 kcal training / 2,150 rest, never changed. The first step is -150 on each (2,350 / 2,000) for approval; meals were not logged before this, so true maintenance is unknown. Re-check after two weeks of logged meals.
 
 ## What changed in v0.4: training days and RCFA prep
 
@@ -17,7 +31,7 @@ The agent runs **once a week, Sunday at 10 pm Eastern**. It reads the Training C
   - Cut running about 40% in deload weeks.
 - **Injury history.** IT band syndrome when running resumes after time off, and tight hamstrings pulling on the low back. If the notes mention outside-of-knee pain, hold or cut running volume (never add) and say so; if they mention the low back or hamstrings, hold hinge loads (RDL, deadlift, single-leg RDL) and keep the leg-day prehab circuit.
 - **Physique goal.** The user wants to build muscle and see their abs, with extra emphasis on obliques, serratus and traps. The program carries direct work for each (cable crunch and hanging leg raise; cable woodchop, Pallof press, landmine rotation and side plank; cable serratus punch; DB shrug on PULL A and barbell shrug on PULL B). Do not remove them for time: trim other accessories first, and progress them like any lift (core `target` bumps, shrug `targetLb`).
-- **Bodyweight.** The 7-day average rose from about 173 to 178.5 lb between late October and early December, well above the +0.5 lb/week ceiling. Flag it and, outside the lockout, propose trimming calories (approval). Running speed at the test benefits from a lower bodyweight.
+- **Bodyweight (superseded by v0.5).** The 7-day average rose from about 173 to 178.5 lb between late October and early December, well above the +0.5 lb/week ceiling. Flag it and, outside the lockout, propose trimming calories (approval). Running speed at the test benefits from a lower bodyweight.
 
 ## What changed in v0.3
 
@@ -30,7 +44,7 @@ The agent runs **once a week, Sunday at 10 pm Eastern**. It reads the Training C
 |---|---|---|
 | Deloads | Every 5th working week | Same, now implemented in the app: weeks 5, 10, 15, 20, 25 of the 28-week program. A pull-forward restarts the count. |
 | Stall swaps | "Agent swaps automatically" | Still automatic: the swap starts accepted, but the user can reject it in the review or undo the plan afterwards. The app checks the swap rules below. |
-| Calorie changes | Proposals for approval; 2-week lockout | The lockout is enforced by the app, not just the agent. |
+| Calorie changes | Proposals for approval; 2-week lockout | The lockout is enforced by the app, not just the agent (since v0.5 it is weekly: 5 days). |
 | Cardio | Ceilings, HIIT/Zone 2 progression | Adds switching a push or pull Zone 2 day to HIIT (with approval), and the app enforces the ceilings. |
 | Output contract | Draft, only `cardio` defined | Complete: `lifting`, `core`, `cardio`, `meals`, `deload`, `changeLog`, `approvals` (see PLAN_SCHEMA.md). |
 | Inputs | Open item: Sheet export | Done: the Sheet has Workouts, Body, Meals, Fatigue, Program and Meal Plan tabs. |
@@ -76,12 +90,11 @@ Look at every logged session of each exercise since Day 1, in reference pounds (
 ## 3. Nutrition protocol
 
 - Driver: 7-day average bodyweight (not single readings; bioimpedance body fat is not a driver).
-- Adjust calories in steps of +/-100-150 kcal, with a **2-week lockout** between changes. Protein stays fixed.
-  - The app rejects a plan that changes a calorie target by more than 150 kcal, or changes `kcal` less than 14 days after the last applied calorie change (measured to the later of the file's `generatedAt` and today). The `Meal Plan` tab's `Meta` rows give the date of the last change and when the lockout ends. During the lockout, leave `kcal` as it is; carbs, fat and menu changes are still allowed.
+- Adjust calories in steps of +/-100-150 kcal, with a **weekly lockout** (at most one calorie change a week; 5 days between an applied change and the next plan) so the weekly run can adjust every Sunday. Protein stays fixed.
+  - The app rejects a plan that changes a calorie target by more than 150 kcal, or changes `kcal` less than 5 days after the last applied calorie change (measured to the later of the file's `generatedAt` and today). The `Meal Plan` tab's `Meta` rows give the date of the last change and when the lockout ends. During the lockout, leave `kcal` as it is; carbs, fat and menu changes are still allowed.
   - The app rejects any change to protein.
 - Flags (can fire any time, independent of lockout):
-  - 7-day trend gaining > 0.5 lb/week -> flag: trim calories.
-  - 7-day trend gaining < 0.1 lb/week for 2 weeks -> flag: add calories.
+  - Flags (superseded by v0.5's decision rules): 7-day trend gaining -> flag: trim calories; losing faster than 1.2 lb/week -> flag: add calories.
   - A flag during the lockout goes in the plan's `note`; it does not become a calorie change until the lockout ends.
 - Calorie changes are proposals for approval; they are not auto-applied. Every `meals` change needs the user's approval, whatever the file's tag says.
 
@@ -121,7 +134,7 @@ Comparison rule: only compare output within the same `machine` and the same `wor
 To reach 3-4 HIIT sessions, the agent may switch a push or pull Zone 2 session (PUSH B, PULL B) to HIIT, or back. Send a `cardio` entry whose `type` differs from the program's. The switch is its own change and always needs the user's approval. Legs sessions stay Zone 2.
 
 ### Cardio and calories (proposal only)
-Extra cardio minutes beyond the prior week are added to the day's kcal target as a flagged proposal. It does not bypass the 2-week lockout and is subject to the same approval step.
+Extra cardio minutes beyond the prior week are added to the day's kcal target as a flagged proposal. It does not bypass the weekly lockout and is subject to the same approval step.
 
 ## 5. Inputs
 
@@ -166,7 +179,7 @@ The app rejects the file, with a list of what is wrong, if any of these fail:
 
 - unknown fields anywhere, or a change with no `changeLog` reason;
 - HIIT rounds over 16, more than 4 HIIT sessions a week, Zone 2 over 60 minutes, Zone 2 HR outside 136-148;
-- any protein change, a calorie change over 150 kcal per target, or a calorie change inside the 2-week lockout;
+- any protein change, a calorie change over 150 kcal per target, or a calorie change inside the weekly lockout (5 days);
 - a stall swap that is not one-out-one-in, has no 3-session stall in the log, or changes muscle group or movement pattern, or a second swap in the same session;
 - a program that would not be valid after the change.
 

@@ -21,7 +21,8 @@
   const Z2_KEYS = ['date', 'session', 'type', 'machine', 'durationMin', 'hrLow', 'hrHigh'];
   const MACRO = { kcal: ['calories', 'kcal'], p: ['protein', 'g'], f: ['fat', 'g'], c: ['carbs', 'g'] };
   // Hard limits. A file outside them is rejected before it is shown.
-  const LIMITS = { hiitRounds: 16, zone2Minutes: 60, kcalStep: 150, lockoutDays: 14, hiitSessions: 4, stallSessions: 3, zone2Hr: [136, 148],
+  // lockoutDays 5: one calorie change a week (the weekly plan is accepted a day or two after it is written, so a literal 7 would block most weeks).
+  const LIMITS = { hiitRounds: 16, zone2Minutes: 60, kcalStep: 150, lockoutDays: 5, hiitSessions: 4, stallSessions: 3, zone2Hr: [136, 148],
     autoSets: 1, autoReps: 2, autoRestSec: 30 }; // auto*: the largest sets / rep-range / rest change that may start accepted
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const MACHINE_RE = /^[A-Za-z0-9][A-Za-z0-9 ./&()-]{0,39}$/; // plain machine names only: the name ends up in the cardio form
@@ -49,7 +50,7 @@
 
   // ── Validation ─────────────────────────────────────────────────
   // ctx: { program, plan, foods, applied }  the current program document, meal plan ({ targets, menus }), known foods, and the
-  // applied-plans records (used for the 2-week calorie lockout).
+  // applied-plans records (used for the calorie lockout: one change a week).
   function validate(raw, ctx = {}) {
     const errors = [], warnings = [];
     const err = (path, msg) => errors.push(`${path}: ${msg}`);
