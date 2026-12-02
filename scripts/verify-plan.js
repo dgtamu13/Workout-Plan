@@ -87,17 +87,17 @@ check('Every 5th week (5 / 10 / 15 / 20 / 25) is a deload with the exact date ra
   for (const [w, [a, b]] of Object.entries(DL)) { assert.strictEqual(seen[w][0], a); assert.strictEqual(seen[w][seen[w].length - 1], b); assert.strictEqual(seen[w].length, 7); }
 });
 
-check('The program starts on its real Day 1 (Tue 2026-12-01, PUSH A) on Tue/Wed/Fri/Sat training days', () => {
+check('The program starts on its real Day 1 (Tue 2026-12-01, PUSH A) on Mon/Tue/Thu/Fri/Sat training days', () => {
   assert.ok(/const START = new Date\(2026, 11, 1\)/.test(html), 'START in index.html');
-  assert.ok(/const REST_DAYS = \[\];/.test(html) && /const TRAINING_DAYS = \[2, 3, 5, 6\];/.test(html));
+  assert.ok(/const REST_DAYS = \[\];/.test(html) && /const TRAINING_DAYS = \[1, 2, 4, 5, 6\];/.test(html));
   const c2 = { console, Math, Date, JSON, Object, Array, Set, Map, Number, String, RegExp, localStorage: ctx.localStorage, location: { hash: '' }, ProgramLib: ctx.ProgramLib, MachineLib: ctx.MachineLib };
   vm.createContext(c2);
   vm.runInContext(`const addDays = (k, n) => { const d = fromKey(k); d.setDate(d.getDate() + n); return keyOf(d); }; const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 86400000);\n${realCode}\nNOW = '2026-12-01'; this.out = { first: programInfo('2026-12-01'), before: programInfo('2026-11-30'), days: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'].map(k => programInfo(k).session), week2: programInfo('2026-12-08'), end: programEnd(), sched: [...deloadWeeks()], wk5: dateOfDay(28) };`, c2);
   const o = JSON.parse(JSON.stringify(c2.out));
   assert.deepStrictEqual([o.first.status, o.first.week, o.first.day, o.first.session, o.first.phase.n, o.first.deload], ['active', 1, 1, 'PUSH A', 1, false]);
   assert.strictEqual(o.before.status, 'not-started');
-  assert.deepStrictEqual(o.days, ['PUSH A', 'PULL A', 'REST', 'LEGS A', 'PUSH B', 'REST', 'REST', 'PULL B']);
-  assert.deepStrictEqual([o.week2.session, o.week2.week], ['PULL B', 2]);
+  assert.deepStrictEqual(o.days, ['PUSH A', 'REST', 'PULL A', 'LEGS A', 'PUSH B', 'REST', 'PULL B', 'LEGS B']);
+  assert.deepStrictEqual([o.week2.session, o.week2.week], ['LEGS B', 2]);
   assert.strictEqual(o.end, '2027-06-14'); assert.deepStrictEqual(o.sched, [5, 10, 15, 20, 25]); assert.strictEqual(o.wk5, '2026-12-29');
 });
 

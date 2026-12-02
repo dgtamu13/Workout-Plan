@@ -662,7 +662,7 @@ const REST_DAYS = [];
 // Training days (0 = Sunday … 6 = Saturday). The six sessions rotate over these days in order, and a session you miss rolls forward
 // to your next training day instead of being lost. null = the original fixed 7-day cycle (six sessions, then a rest day).
 // The app's Training days setting (config/schedule) overrides this default.
-const TRAINING_DAYS = [2, 3, 5, 6]; // Tue, Wed, Fri, Sat
+const TRAINING_DAYS = [1, 2, 4, 5, 6]; // Mon, Tue, Thu, Fri, Sat: Wed and Sun are the rest days (five sessions a week while the running base builds)
 let trainDays = TRAINING_DAYS, NOW = null; // NOW: tests pin "today"
 const todayK = () => NOW || keyOf(new Date());
 const CYCLE = ['PUSH A','PULL A','LEGS A','PUSH B','PULL B','LEGS B','REST'];
