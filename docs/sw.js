@@ -10,6 +10,7 @@ const ASSETS = [
   'machines.js',
   'plan-proposal.js',
   'sheets-sync.js',
+  'food-lookup.js',
   'icons/icon.svg',
   'icons/icon-180.png',
   'icons/icon-192.png',
