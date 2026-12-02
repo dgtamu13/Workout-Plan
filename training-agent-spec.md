@@ -1,8 +1,23 @@
-# Training Agent Spec (v0.3)
+# Training Agent Spec (v0.4)
 
 Operating assumption: **lean bulk**, target gain **+0.25 lb/week**, band **0.1–0.5 lb/week**. All deficit language in older docs is stale.
 
 The agent runs **once a week, Sunday at 10 pm Eastern**. It reads the Training Calendar Sheet, looks at every session logged since Day 1 for each workout type (lifting, core, cardio), works out how each exercise is trending (loads, reps, sets, rest, readiness, notes, machines, skipped workouts), optimizes the coming program week's weight, sets, reps and rest time, and writes the plan into the Sheet's `Plan` tab, plus a readable "what changed and why" note in the "Training Calendar Data" folder in Drive. The app validates the file and shows every change to the user, who accepts or rejects each one. The exact file format is in [PLAN_SCHEMA.md](PLAN_SCHEMA.md); this document says what the agent should decide and why.
+
+## What changed in v0.4: training days and RCFA prep
+
+- **Schedule.** Day 1 is Tue 2026-12-01. The six sessions rotate over the user's training days (prescribed: Mon, Tue, Thu, Fri, Sat, with Wed and Sun as rest days: five sessions a week while the running base builds, so each muscle is hit about 1.7 times a week; the user follows this schedule and does not pick days; the `Program` tab's Meta rows "training days" and "next sessions" give the current ones). A missed or skipped session rolls forward instead of being lost, so a session does not come round every 7 days: judge "last 3 sessions" by the logged sessions, not by calendar weeks. Program weeks (phases, deloads, `weekStart`) are still Tuesday to Monday.
+- **Adherence.** Before Dec 2026 the user completed about a third of the planned sessions and skipped every leg day, mostly for lack of time. Keep sessions to about 75 minutes (lift, short circuit, run): prefer trimming accessory sets to adding work, and never add a session.
+- **Goal: pass the Ranger Combat Fitness Assessment.** 12:30 circuit in boots (800 m run, 6-ft wall with no side beams cleared within the first 8 minutes, 3-5 s rushes going prone, two 40-lb water cans to a platform and back, 16 x 40-lb sandbags onto a platform, 160-lb sled drag, 800 m sprint), then a 25-minute break, a 4-mile run in 32:00 or less with the 2-mile turnaround in 17:00 or less, and 6 strict chin-ups from a dead hang, palms toward the body (one retest after 10 minutes). The user has no wall or sled; the program trains them with substitutes.
+- **Benchmarks.** The `Benchmarks` tab lists the user's test results and the current stage (1 Base: run 30 min without walking; 2 Build: 4-mile in 36:00 and 3 chin-ups; 3 Specific: every standard; 4 Standards met; 5 Ready: 4-mile 31:00, 8 chin-ups, circuit 12:00). Test weeks are 1, 5, 10, 15, 20, 25 and 28. Use the stage to choose the running progression below, and note a missing test-week benchmark in the readable note.
+- **Running progression** (push and pull day cardio; leg days stay on the bike):
+  - Stage 1: easy runs at 136-148 bpm with walk breaks; add at most 10% total running time a week; the PULL A intervals stay short (60 s on / 90 s off).
+  - Stage 2: continuous easy runs; PULL B's run grows toward 4 miles; PULL A becomes 400 m then 800 m repeats (`workSec` about the time an 800 m takes at goal pace, `restSec` 90-120).
+  - Stage 3 and later: one run a week at goal pace (8:00/mile), building from 2 to 4 miles, plus 800 m repeats.
+  - Cut running about 40% in deload weeks.
+- **Injury history.** IT band syndrome when running resumes after time off, and tight hamstrings pulling on the low back. If the notes mention outside-of-knee pain, hold or cut running volume (never add) and say so; if they mention the low back or hamstrings, hold hinge loads (RDL, deadlift, single-leg RDL) and keep the leg-day prehab circuit.
+- **Physique goal.** The user wants to build muscle and see their abs, with extra emphasis on obliques, serratus and traps. The program carries direct work for each (cable crunch and hanging leg raise; cable woodchop, Pallof press, landmine rotation and side plank; cable serratus punch; DB shrug on PULL A and barbell shrug on PULL B). Do not remove them for time: trim other accessories first, and progress them like any lift (core `target` bumps, shrug `targetLb`).
+- **Bodyweight.** The 7-day average rose from about 173 to 178.5 lb between late October and early December, well above the +0.5 lb/week ceiling. Flag it and, outside the lockout, propose trimming calories (approval). Running speed at the test benefits from a lower bodyweight.
 
 ## What changed in v0.3
 
@@ -119,6 +134,7 @@ The agent reads the "Training Calendar" Sheet in the "Training Calendar Data" fo
 | `Body` | Bodyweight for the 7-day average. |
 | `Meals` | What was eaten against the targets. |
 | `Fatigue` | Readiness check-ins for the pull-forward rule. |
+| `Benchmarks` | The user's RCFA test results (chin-ups, 4-mile with the 2-mile split, 1-mile, 800 m in boots, easy run, carry, sandbags, wall, circuit) against the standard, and the current stage. |
 | `Program` | The current program: exact exercise names, muscle groups, patterns, ranges, current `targetLb`, cardio prescriptions, deload weeks. |
 | `Meal Plan` | Current targets, menus, foods and per-100 g macros, last calorie change and lockout end. |
 | `Plan` | Where the agent writes the plan (output only; never read it as data). |
