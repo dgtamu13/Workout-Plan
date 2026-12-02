@@ -137,6 +137,8 @@ check('A missed or skipped session rolls forward to the next training day', () =
     run("NOW = '2026-10-20'"); assert.strictEqual(info('2026-10-20').session, 'PUSH A', 'today keeps the session you are doing'); assert.strictEqual(info('2026-10-21').session, 'PULL A');
     run(`workouts['2026-10-26_lift'] = { date:'2026-10-26', type:'lift', session:'LEGS B', exercises:[{ name:'Back Squat', planned:'Back Squat', skipped:false, sets:[{ w:135, r:5 }] }] }`);
     run("NOW = '2026-10-27'"); assert.strictEqual(info('2026-10-27').session, 'PUSH A', 'a session done on an off day (picked by hand) counts; the next one follows it');
+    run("NOW = '2026-10-23'"); run(`workouts['2026-10-23_lift'] = { date:'2026-10-23', type:'lift', session:'PULL A', skipped:true, skipReason:'Sick or injured', exercises:[] }`);
+    assert.strictEqual(info('2026-10-24').session, 'PULL A', 'skipping today leaves that session due on the next training day');
     logLift('2026-10-13', 'Incline DB Press', sets(45, [12]), 'LEGS B'); run("NOW = '2026-10-20'");
     assert.strictEqual(info('2026-10-20').session, 'PUSH A', 'sessions before Day 1 do not count');
   } finally { clearLogs(); run('trainDays = null; NOW = null'); }

@@ -847,7 +847,8 @@ function rotation(k) {
   let last = null; for (const w of _done) { if (w.date < k) last = w; else break; }
   let i = last ? SESSIONS.indexOf(last.session) + 1 : 0;
   const today = todayK();
-  if (k > today) for (let d = _done.some(w => w.date === today) ? addDays(today, 1) : today; d < k; d = addDays(d, 1)) if (trainDays.includes(fromKey(d).getDay())) i++;
+  const todayUsed = _done.some(w => w.date === today) || !!workouts[`${today}_lift`]?.skipped; // done or skipped today: today no longer holds a pending session
+  if (k > today) for (let d = todayUsed ? addDays(today, 1) : today; d < k; d = addDays(d, 1)) if (trainDays.includes(fromKey(d).getDay())) i++;
   return SESSIONS[i % SESSIONS.length];
 }
 const isTrainingDay = k => !trainDays || trainDays.includes(fromKey(k).getDay());
@@ -941,7 +942,7 @@ let openPicker = null; // "type:i"
 let db = null, downloads = null;
 let syncMode = 'pending'; // pending | cloud | local
 let status = {};       // id -> {cls, text}
-let hf = { type:'all', from:'', to:'', q:'' };
+let hf = { type:'all', from:'', to:'', q:'', limit:60 }; // limit: how many history rows are drawn (newest first); Show more adds 60
 let csvFallback = null;
 let delArm = null;
 
@@ -1158,8 +1159,8 @@ function fatigueAdjust(k) { const r = readiness(k); return r && r.low ? LOW_READ
 // cable stack to another neither looks like a PR nor resets progression. Calibrations are cached until the next render.
 const MACH_LS = 'derek-tc-machines-v1';
 let machineReg = MachineLib.normalize(lsGet(MACH_LS, null));
-let _cal = {}, _calIdx = null, _normal = {};
-const resetCal = () => { _cal = {}; _calIdx = null; _normal = {}; _done = null; };
+let _cal = {}, _calIdx = null, _normal = {}, _bestIdx = null;
+const resetCal = () => { _cal = {}; _calIdx = null; _normal = {}; _done = null; _bestIdx = null; };
 const exMachine = (name, e) => MachineLib.resolve(machineReg, name, e && e.machine);
 const machineName = id => (id && machineReg.machines[id] && machineReg.machines[id].name) || '';
 const r2 = x => Math.round(x * 100) / 100;
@@ -1447,16 +1448,24 @@ function muscleWeek(wk) {
 }
 
 // ═══ Personal records (best Epley e1RM before a given day) ════════════
-function bestBefore(name, k) {
-  let best = null;
+// Best e1RM of each lift by date, with the running best, built once per render: bestBefore is a binary search, not a scan of the log.
+function bestIndex() {
+  if (_bestIdx) return _bestIdx;
+  const idx = _bestIdx = {};
   for (const w of Object.values(workouts)) {
-    if (w.type !== 'lift' || w.date >= k) continue;
-    for (const e of w.exercises) {
-      if (e.skipped || e.name !== name) continue;
-      const b = bestSet(e); if (b && (!best || b.v > best.v)) best = { v:b.v, w:b.w, r:b.r, date:w.date, machine:exMachine(name, e) };
-    }
+    if (w.type !== 'lift') continue;
+    for (const e of w.exercises) { if (e.skipped) continue; const b = bestSet(e); if (b) (idx[e.name] ||= []).push({ v:b.v, w:b.w, r:b.r, date:w.date, machine:exMachine(e.name, e) }); }
   }
-  return best;
+  for (const [n, list] of Object.entries(idx)) {
+    list.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
+    let best = null; idx[n] = { dates:list.map(x => x.date), best:list.map(x => { if (!best || x.v > best.v) best = x; return best; }) };
+  }
+  return idx;
+}
+function bestBefore(name, k) {
+  const e = bestIndex()[name]; if (!e) return null;
+  let lo = 0, hi = e.dates.length; while (lo < hi) { const m = (lo + hi) >> 1; if (e.dates[m] < k) lo = m + 1; else hi = m; }
+  return lo ? e.best[lo - 1] : null;
 }
 function sessionPRs(w) {
   if (!w || w.type !== 'lift') return [];
@@ -2148,10 +2157,10 @@ function detailTable(w) {
 function renderHistory() {
   const list = filteredWorkouts();
   const csv = csvPanel();
-  const items = list.map(w => `<details class="hw">
+  const items = list.slice(0, hf.limit).map(w => `<details class="hw">
       <summary><span class="hw-date">${longDate(w.date)}</span><span class="badge" style="background:color-mix(in srgb,${COLOR[w.session] || 'var(--fg3)'} 18%,transparent);color:${COLOR[w.session] || 'var(--fg2)'}">${TYPES[w.type]}${w.session && w.session !== 'REST' ? ' · ' + w.session : ''}</span>${w.skipped ? '<span class="badge skip-badge">Skipped</span>' : ''}<span class="hw-sum">${esc(w.skipped ? (w.skipReason || 'Skipped') : summaryOf(w))}${(() => { const n = sessionPRs(w).length; return n ? `<span class="pr">${n} PR</span>` : ''; })()}</span></summary>
       <div class="hw-body">
-        <div class="htable-wrap">${detailTable(w)}</div>
+        <div class="htable-wrap" data-lazy="${esc(w.id)}"></div>
         ${w.startedAt || w.submittedAt ? `<div class="hw-notes"><span class="field-label">Time</span><br>${w.startedAt ? `Started ${clockTime(w.startedAt)} · ` : ''}Submitted ${clockTime(w.submittedAt)}${w.startedAt && w.submittedAt ? ` · ${Math.max(1, Math.round((Date.parse(w.submittedAt) - Date.parse(w.startedAt)) / 60000))} min` : ''}</div>` : ''}
         ${w.notes ? `<div class="hw-notes"><span class="field-label">Notes</span><br>${esc(w.notes)}</div>` : ''}
         <div class="hw-actions">
@@ -2174,7 +2183,7 @@ function renderHistory() {
     </div>
     <div class="hist-bar"><span class="count" id="histCount">${list.length} workout${list.length === 1 ? '' : 's'}</span><button class="mini" data-act="export-body" ${bodyEntries().length ? '' : 'disabled'}>Body log CSV</button><button class="primary" data-act="export-all" ${list.length ? '' : 'disabled'} style="margin-left:0">Export ${list.length === Object.keys(workouts).length ? 'all' : 'filtered'} workouts to CSV</button></div>
     ${csv}
-    <div id="histList">${items || `<div class="empty">No submitted workouts match these filters.<br>Submit a session from the Lifting, Core or Cardio tab and it will show up here.</div>`}</div>`;
+    <div id="histList">${items && list.length > hf.limit ? items + `<div class="submit-row"><button class="mini" data-act="hist-more">Show ${Math.min(60, list.length - hf.limit)} older workouts · ${list.length - hf.limit} not shown</button></div>` : items || `<div class="empty">No submitted workouts match these filters.<br>Submit a session from the Lifting, Core or Cardio tab and it will show up here.</div>`}</div>`;
 }
 
 // ═══ CSV ════════════════════════════════════════════════════════════
@@ -2270,7 +2279,7 @@ main.addEventListener('input', e => {
     touch();
   } else if (act === 'notes') { curDraft().notes = t.value; touch(); }
   else if (act === 'psearch') { _debouncedPickSearch(t); }
-  else if (act === 'hf' && t.dataset.f === 'q') { hf.q = t.value; refreshHistoryList(); }
+  else if (act === 'hf' && t.dataset.f === 'q') { hf.q = t.value; hf.limit = 60; refreshHistoryList(); }
 });
 function refreshPR(i, ex) {
   const card = document.getElementById(`lpr-${i}`)?.closest('.ex'); if (!card) return;
@@ -2302,7 +2311,7 @@ main.addEventListener('change', e => {
     lsSet(LS.s, sessOverride);
     ['lift','core','cardio'].forEach(ty => { const id = `${k}_${ty}`; if (drafts[id] && !hasData(drafts[id])) delete drafts[id]; });
     openPicker = null; renderCalendar(); renderNow();
-  } else if (act === 'hf') { hf[t.dataset.f] = t.value; refreshHistoryList(); }
+  } else if (act === 'hf') { hf[t.dataset.f] = t.value; hf.limit = 60; refreshHistoryList(); }
   else if (act === 'cf' && t.tagName === 'SELECT') { curDraft().exercises[0].machine = t.value; touch(); }
   else if (act === 'machine') {
     const i = +t.dataset.i, ex = curDraft().exercises[i];
@@ -2428,6 +2437,7 @@ main.addEventListener('click', async e => {
   if (act === 'submit') { await submit(); return; }
   if (act === 'open') { const w = workouts[b.dataset.id]; if (w) { tab = w.type; selected = fromKey(w.date); viewYear = selected.getFullYear(); viewMonth = selected.getMonth(); renderCalendar(); renderNow(); window.scrollTo({ top:0 }); } return; }
   if (act === 'export-one') { const w = workouts[b.dataset.id]; if (w) exportCSV([w], `workout-${w.date}-${w.type}.csv`); return; }
+  if (act === 'hist-more') { hf.limit += 60; renderNow(); return; }
   if (act === 'export-all') { exportCSV(filteredWorkouts(), `workouts-${keyOf(new Date())}.csv`); return; }
   if (act === 'export-body') { saveCSV(bodyCSV(), `body-log-${keyOf(new Date())}.csv`); return; }
   if (act === 'del') {
@@ -3337,6 +3347,11 @@ main.addEventListener('change', e => {
   }
 });
 main.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('b[data-act="fold"]')) { e.preventDefault(); e.target.click(); } });
+// History rows build their detail table the first time they are opened (hundreds of closed rows are not worth rendering up front).
+main.addEventListener('toggle', e => {
+  const d = e.target; if (d.tagName !== 'DETAILS' || !d.open) return;
+  const box = d.querySelector('[data-lazy]'); if (box && !box.firstChild && workouts[box.dataset.lazy]) box.innerHTML = detailTable(workouts[box.dataset.lazy]);
+}, true);
 main.addEventListener('toggle', e => { const d = e.target; if (d.tagName === 'DETAILS' && d.dataset.key === 'ovl') { ovlOpen = d.open; if (d.open) foldClosed.delete('ovl'); else foldClosed.add('ovl'); saveFolds(); return; } if (d.tagName === 'DETAILS' && d.dataset.key) { if (d.open) openDetails.add(d.dataset.key); else openDetails.delete(d.dataset.key); } }, true);
 main.addEventListener('input', e => {
   const t = e.target, act = t.dataset.act; if (!act) return;
