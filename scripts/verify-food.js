@@ -89,6 +89,24 @@ const GREEK = { code: '0036000291452', product_name: 'Plain Greek Yogurt', brand
     const p = F.parseProduct(GREEK); assert.strictEqual(F.gramsFor(p, 1), 170); assert.strictEqual(F.gramsFor(p, 0.5), 85); assert.strictEqual(F.gramsFor({ servingG: null }, 2), null);
   });
 
+  console.log('Units and label basis');
+  check('A per-serving label becomes per 100 g; per-100 g labels pass through; no serving size → null', () => {
+    assert.deepStrictEqual(F.per100({ kcal: 180, p: 20, f: 9, c: 22 }, 'serv', 60), { kcal: 300, p: 33.33, f: 15, c: 36.67 });
+    assert.deepStrictEqual(F.per100({ kcal: '59', p: 10.3, f: '', c: 3.6 }, 'p100', null), { kcal: 59, p: 10.3, f: null, c: 3.6 });
+    assert.strictEqual(F.per100({ kcal: 180 }, 'serv', null), null);
+    assert.strictEqual(F.per100({ kcal: 180 }, 'serv', 0), null);
+  });
+  check('Units convert to and from grams (weight, volume, serving); unknown or negative amounts are refused', () => {
+    assert.strictEqual(F.toGrams(2, 'oz'), 56.7); assert.strictEqual(F.toGrams(1, 'cup'), 240); assert.strictEqual(F.toGrams(2, 'tbsp'), 30);
+    assert.strictEqual(F.toGrams(1.5, 'serving', 40), 60); assert.strictEqual(F.toGrams(1, 'serving', null), null);
+    assert.strictEqual(F.toGrams(1, 'bushel'), null); assert.strictEqual(F.toGrams(-1, 'g'), null); assert.strictEqual(F.toGrams('', 'g'), null);
+    assert.strictEqual(F.fromGrams(56.7, 'oz'), 2); assert.strictEqual(F.fromGrams(60, 'serving', 30), 2);
+  });
+  check('The saved food keeps two decimals so small servings do not drift', () => {
+    const v = F.per100({ kcal: 180, p: 20, f: 9, c: 22 }, 'serv', 60), f = F.toFood({ name: 'Pastry', brand: '', code: '', servingG: 60 }, { name: 'Pastry', ...v }).doc;
+    assert.ok(Math.abs(f.p * 0.6 - 20) < 0.01 && Math.abs(f.kcal * 0.6 - 180) < 0.01 && f.servingG === 60);
+  });
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

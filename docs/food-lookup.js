@@ -81,11 +81,24 @@
     return ((j && j.products) || []).map(p => parseProduct(p, String(p.code || ''))).filter(Boolean).slice(0, 12);
   }
 
+  // Units of measure. Weight units are exact; volume units count 1 ml as 1 g (right for water-like foods, an estimate for others).
+  const UNIT_G = { g: 1, oz: 28.3495, ml: 1, 'fl oz': 29.5735, cup: 240, tbsp: 15, tsp: 5 };
+  const UNITS = Object.keys(UNIT_G), VOLUME = ['ml', 'fl oz', 'cup', 'tbsp', 'tsp'];
+  const unitGrams = (unit, servingG) => unit === 'serving' ? (servingG > 0 ? servingG : null) : (UNIT_G[unit] || null);
+  const toGrams = (n, unit, servingG) => { const f = unitGrams(unit, servingG), v = num(n); return f && v !== null && v >= 0 ? round(v * f, 2) : null; };
+  const fromGrams = (g, unit, servingG) => { const f = unitGrams(unit, servingG), v = num(g); return f && v !== null ? round(v / f, 2) : null; };
+  // Label numbers as printed ({kcal,p,f,c}) → per 100 g. basis 'serv' = per serving of servingG grams, 'p100' = already per 100 g.
+  // Returns null when a per-serving label has no usable serving size.
+  function per100(vals, basis, servingG) {
+    const k = basis === 'serv' ? (servingG > 0 ? 100 / servingG : null) : 1; if (k === null) return null;
+    const out = {}; for (const key of ['kcal', 'p', 'f', 'c']) { const v = num(vals[key]); out[key] = v === null ? null : round(v * k, 2); } return out;
+  }
+
   // The food stored in the library (per 100 g, custom) and its id. Same barcode = same id, so a re-scan updates the entry.
   function toFood(prod, edits = {}) {
     const name = String(edits.name ?? prod.name).trim().slice(0, 80) || 'Unnamed product';
     const doc = { name: prod.brand && !name.toLowerCase().includes(prod.brand.toLowerCase()) ? `${name} (${prod.brand})` : name,
-      kcal: round(num(edits.kcal) ?? prod.kcal), p: round(num(edits.p) ?? prod.p), f: round(num(edits.f) ?? prod.f), c: round(num(edits.c) ?? prod.c), custom: true };
+      kcal: round(num(edits.kcal) ?? prod.kcal, 2), p: round(num(edits.p) ?? prod.p, 2), f: round(num(edits.f) ?? prod.f, 2), c: round(num(edits.c) ?? prod.c, 2), custom: true };
     if (prod.code) doc.barcode = prod.code;
     if (prod.servingG) doc.servingG = prod.servingG;
     const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -100,5 +113,5 @@
   // Amount in grams for n servings (or null when the label has no gram serving).
   const gramsFor = (prod, servings) => prod.servingG ? round(prod.servingG * servings) : null;
 
-  return { BASE, validBarcode, cleanBarcode, parseProduct, lookup, search, toFood, quickFood, gramsFor };
+  return { BASE, UNITS, VOLUME, unitGrams, toGrams, fromGrams, per100, validBarcode, cleanBarcode, parseProduct, lookup, search, toFood, quickFood, gramsFor };
 });
