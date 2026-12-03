@@ -85,16 +85,19 @@ check('liftRows, coreRows and cardioPlan match for every phase and deload week i
   }
   assert.ok(n >= 48);
 });
-check('Cardio machine rotates every 3 weeks through machines that keep the intent, starts on the program machine, and never offers the elliptical', () => {
+check('Cardio machine rotates every 3 weeks through machines that keep the intent, starts on the program machine, and never offers the elliptical, SkiErg or fan-wheel bike', () => {
   const pick = (s, w) => run(`cardioPlan(${J(s)}, ${J(weekStart(w))})`);
-  assert.deepStrictEqual([1, 3, 4, 6, 7].map(w => pick('PUSH A', w).recommended), ['Rower', 'Rower', 'Air Bike', 'Air Bike', 'SkiErg']);
+  assert.deepStrictEqual([1, 3, 4, 6, 7].map(w => pick('PUSH A', w).recommended), ['Rower', 'Rower', 'Stationary Bike', 'Stationary Bike', 'Treadmill']);
   const seen = { HIIT: new Set(), 'Zone 2': new Set() };
-  for (const s of ['PUSH A', 'PULL A', 'LEGS A', 'PUSH B']) for (let w = 1; w <= 28; w++) { const c = pick(s, w); seen[c.type].add(c.recommended); assert.ok(!c.alts.includes(c.recommended)); assert.ok(![c.recommended, ...c.alts].some(m => /ellipt/i.test(m))); }
-  assert.ok(seen.HIIT.size >= 5 && seen['Zone 2'].size >= 6, [...seen.HIIT, ...seen['Zone 2']].join());
+  for (const s of ['PUSH A', 'PULL A', 'LEGS A', 'PUSH B']) for (let w = 1; w <= 28; w++) { const c = pick(s, w); seen[c.type].add(c.recommended); assert.ok(!c.alts.includes(c.recommended)); assert.ok(![c.recommended, ...c.alts].some(m => /ellipt|skierg|ski erg|air bike|assault/i.test(m))); }
+  assert.ok(seen.HIIT.size >= 4 && seen['Zone 2'].size >= 5, [...seen.HIIT, ...seen['Zone 2']].join());
   assert.ok(![...seen.HIIT].some(m => /Outdoor/.test(m)), 'HIIT only uses machines that can hold ~80% intervals');
-  const hit = pick('PUSH A', 4); assert.ok(/^Deload|Air Bike: /.test(hit.note) && /fresh watts baseline/.test(hit.note) && !/fresh watts baseline/.test(pick('PUSH A', 1).note));
+  const hit = pick('PUSH A', 4); assert.ok(/^Deload|Stationary Bike: /.test(hit.note) && /fresh watts baseline/.test(hit.note) && !/fresh watts baseline/.test(pick('PUSH A', 1).note));
   assert.ok(/136–148/.test(pick('LEGS A', 1).note + '136–148'), 'zone 2 note');
   const bad = JSON.parse(JSON.stringify(ProgramLib.BUILTIN)); bad.cardio.sessions['PUSH A'].machine = 'Elliptical'; assert.ok(ProgramLib.validate(bad).some(e => /elliptical/.test(e)));
+  const sk = JSON.parse(JSON.stringify(ProgramLib.BUILTIN)); sk.cardio.sessions['PULL A'].machine = 'SkiErg'; assert.ok(ProgramLib.validate(sk).some(e => /skierg is not used/.test(e)));
+  const ab = JSON.parse(JSON.stringify(ProgramLib.BUILTIN)); ab.cardio.sessions['LEGS B'].alternatives = ['Rower', 'Air Bike']; assert.ok(ProgramLib.validate(ab).some(e => /air bike is not used/.test(e)));
+  assert.ok(!ProgramLib.DEFAULT.cardio.sessions['LEGS A'].alternatives.some(m => /skierg|air bike/i.test(m)), 'the built-in program lists only equipment the gym has');
   const bad2 = JSON.parse(JSON.stringify(ProgramLib.BUILTIN)); bad2.cardio.sessions['LEGS A'].alternatives = ['Treadmill', 'Cross Trainer Elliptical']; assert.ok(ProgramLib.validate(bad2).some(e => /elliptical/.test(e)));
 });
 check('Progression step (+5 upper, +10 lower) matches the old rule for every exercise', () => {
@@ -121,11 +124,13 @@ check('RCFA program validates and adds chin-ups, runs, test skills and prehab', 
   assert.deepStrictEqual(['PUSH A', 'PULL A', 'PUSH B', 'PULL B'].map(s => [cardio[s].machine, ...cardio[s].alternatives].includes('Outdoor Run')), [true, true, true, true], 'push and pull days run');
   assert.deepStrictEqual(['LEGS A', 'LEGS B'].map(s => cardio[s].machine), ['Stationary Bike', 'Stationary Bike'], 'leg days stay off the road (IT band)');
   const core = Object.values(R.core.circuits).flatMap(c => c.exercises.map(e => e.name));
-  for (const n of ["Farmer's Carry", 'Sandbag to Platform', 'Rush and Prone Drill', 'Dead Hang', 'Banded Lateral Walk']) assert.ok(core.includes(n), n);
+  for (const n of ["Farmer's Hold (2 DBs)", 'DB Hang Clean and Press', 'Sprawl and Pop-Up', 'Explosive Pull-Up', 'Dead Hang', 'Banded Lateral Walk']) assert.ok(core.includes(n), n);
   // The user wants abs, obliques, serratus and traps built: obliques (woodchop, Pallof, landmine, side plank), serratus (cable punch), abs (weighted crunch, leg raise), traps (shrugs twice a week)
   for (const n of ['Cable Woodchop', 'Pallof Press', 'Landmine Rotation', 'Side Plank w/ Hip Dip', 'Serratus Punch (cable)', 'Cable Crunch', 'Hanging Leg Raise']) assert.ok(core.includes(n), n);
   assert.ok(names('PULL A').includes('DB Shrug') && names('PULL B').includes('Barbell Shrug'));
   assert.deepStrictEqual([R.sessions['PULL A'], R.sessions['PULL B']].map(s => s.exercises.find(e => /Shrug/.test(e.name)).muscleGroup), [['Traps'], ['Traps']]);
+  assert.ok(!core.includes("Farmer's Carry") && !core.includes('Sandbag to Platform') && !core.includes('Rush and Prone Drill'), 'no carries, sandbags or rushes: the user has no room or equipment');
+  assert.ok(names('LEGS A').includes('Walking Lunges') && !core.includes('Wall Drill (ledge pull and mantle)'), 'walking lunges stay (the user can do them); no wall or ledge for the wall drill');
   for (const c of Object.values(R.core.circuits)) assert.ok(c.exercises.reduce((n, e) => n + e.sets, 0) <= 12, 'a core circuit stays about 10 to 12 minutes');
   assert.deepStrictEqual(ProgramLib.BUILTIN.version, 1, 'v1 is unchanged');
 });
@@ -141,6 +146,9 @@ check('A stored built-in program that was never changed upgrades to v2 (any olde
   const old = JSON.parse(JSON.stringify(v1)); Object.values(old.sessions).forEach(s => s.exercises.forEach(e => delete e.pattern)); old.sessions['LEGS A'].exercises[1].cue = 'an older cue';
   assert.strictEqual(up(old).version, 2); assert.strictEqual(up(old).sessions['PULL B'].exercises[2].name, 'Weighted Chin-Ups');
   assert.strictEqual(up(JSON.parse(JSON.stringify(ProgramLib.DEFAULT))).version, 2, 'already the current built-in: left alone');
+  // A device that already upgraded to the first v2 (with farmer's carries and sandbag-to-platform) moves to the revised built-in.
+  const first = JSON.parse(JSON.stringify(ProgramLib.DEFAULT)); first.core.circuits.A.exercises[0] = { name: "Farmer's Carry", sets: 3, target: '55 yd' }; first.core.circuits.A.exercises[1] = { name: 'Sandbag to Platform', sets: 2, target: '8 reps' };
+  const moved = up(first); assert.strictEqual(moved.version, 3); assert.strictEqual(moved.core.circuits.A.exercises[0].name, "Farmer's Hold (2 DBs)");
   const edited = JSON.parse(JSON.stringify(v1)); edited.sessions['PUSH A'].exercises[0].sets = 5; edited.source = 'manual'; assert.strictEqual(up(edited).version, 1);
   assert.strictEqual(up({ ...v1, source: 'agent' }).source, 'agent');
   assert.strictEqual(vm.runInContext('PROGRAM.version', c3), 2, 'the app starts on the v2 program');

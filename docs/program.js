@@ -90,7 +90,7 @@
 
   // Built-in v2, the default: v1 adapted for Ranger Combat Fitness Assessment (RCFA) prep on about four training days a week.
   // Strict chin-ups on both pull days, runs on push and pull days (bike on leg days, easier on the IT band), short core circuits
-  // that train the test's carry, sandbag, rush and grip tasks plus hip and hamstring prehab, and a few duplicate accessories dropped
+  // that train the test's carry, sandbag, rush and grip tasks without walking space or sandbags (dumbbell holds and cleans, sprawls in place, pull-ups in place of the wall) plus hip and hamstring prehab, and a few duplicate accessories dropped
   // so a session (lift, short circuit, run) fits about 75 minutes. v1 stays as BUILTIN for reference and tests.
   const RCFA = (() => {
     const p = JSON.parse(JSON.stringify(BUILTIN)), L = p.sessions, find = (s, n) => L[s].exercises.findIndex(e => e.name === n);
@@ -106,15 +106,15 @@
     L['LEGS B'].exercises[find('LEGS B', 'Deficit RDL')] = { name: 'Single-Leg RDL', muscleGroup: ['Hamstrings', 'Glutes'], pattern: 'hip-hinge', role: 'secondary', sets: 3, reps: { low: 8, high: 10 }, perSide: 'leg', rir: { low: 2, high: 2 }, restSec: { low: 90, high: 120 }, progression: 'lower', cue: 'DB in the opposite hand; hips square, slow lowering. Builds hip stability for running (IT band) without loading the low back' };
     p.core.circuits = {
       A: { sessions: ['PUSH A', 'PUSH B'], exercises: [
-        { name: "Farmer's Carry", sets: 3, target: '55 yd' },
-        { name: 'Sandbag to Platform', sets: 2, target: '8 reps' },
+        { name: "Farmer's Hold (2 DBs)", sets: 3, target: '40 sec' },
+        { name: 'DB Hang Clean and Press', sets: 2, target: '8 reps' },
         { name: 'Cable Crunch', sets: 3, target: '15 reps' },
         { name: 'Serratus Punch (cable)', sets: 3, target: '15/side' },
       ] },
       B: { sessions: ['PULL A', 'PULL B'], exercises: [
-        { name: 'Rush and Prone Drill', sets: 3, target: '6 reps' },
+        { name: 'Sprawl and Pop-Up', sets: 3, target: '8 reps' },
         { name: 'Dead Hang', sets: 2, target: '30 sec' },
-        { name: 'Wall Drill (ledge pull and mantle)', sets: 2, target: '3 reps' },
+        { name: 'Explosive Pull-Up', sets: 2, target: '3 reps' },
         { name: 'Cable Woodchop', sets: 3, target: '12/side' },
         { name: 'Pallof Press', sets: 2, target: '12 reps' },
       ] },
@@ -130,10 +130,10 @@
     p.cardio.sessions = {
       'PUSH A': z2('Treadmill', ['Outdoor Run'], 20),
       'PULL A': { type: 'HIIT', machine: 'Treadmill', alternatives: ['Outdoor Run', 'Track'], rounds: 6, workSec: 60, restSec: 90, targetAvgWatts: null },
-      'LEGS A': z2('Stationary Bike', ['Rower', 'Air Bike', 'SkiErg'], 15),
+      'LEGS A': z2('Stationary Bike', ['Rower', 'Stair Master'], 15),
       'PUSH B': z2('Treadmill', ['Outdoor Run'], 20),
       'PULL B': z2('Outdoor Run', ['Treadmill', 'Track'], 25),
-      'LEGS B': z2('Stationary Bike', ['Rower', 'Air Bike', 'SkiErg'], 15),
+      'LEGS B': z2('Stationary Bike', ['Rower', 'Stair Master'], 15),
     };
     return p;
   })();
@@ -147,7 +147,7 @@
   const range = (v, lo, hi) => isObj(v) && isInt(v.low, lo, hi) && isInt(v.high, lo, hi) && v.low <= v.high;
   const str = v => typeof v === 'string' && v.trim().length > 0;
   const MACHINE_RE = /^[A-Za-z0-9][A-Za-z0-9 ./&()-]{0,39}$/;
-  const NO_MACHINE_RE = /ellipt/i; // the user does not want the elliptical anywhere in the program
+  const NO_MACHINE_RE = /ellipt\w*|ski\s?erg|air bike|assault(?: bike)?|fan bike/i; // the elliptical (disliked) and the SkiErg and fan-wheel bike (not at the user's gym) are never used
 
   // Returns a list of problems (empty when the document is usable).
   function validate(doc) {
@@ -203,9 +203,9 @@
       const c = cs[s], p = `cardio.sessions["${s}"]`;
       if (!isObj(c)) { bad(p, 'required'); continue; }
       if (!(str(c.machine) && MACHINE_RE.test(c.machine))) bad(p + '.machine', 'required machine name (letters, numbers, spaces and . / & ( ) - only, up to 40 characters)');
-      else if (NO_MACHINE_RE.test(c.machine)) bad(p + '.machine', 'the elliptical is not used in this program');
+      else if (NO_MACHINE_RE.test(c.machine)) bad(p + '.machine', `the ${c.machine.match(NO_MACHINE_RE)[0].toLowerCase()} is not used in this program`);
       if (c.alternatives !== undefined && !(Array.isArray(c.alternatives) && c.alternatives.every(m => str(m) && MACHINE_RE.test(m)))) bad(p + '.alternatives', 'list of machine names');
-      else if ((c.alternatives || []).some(m => NO_MACHINE_RE.test(m))) bad(p + '.alternatives', 'the elliptical is not used in this program');
+      else if ((c.alternatives || []).some(m => NO_MACHINE_RE.test(m))) bad(p + '.alternatives', `the ${(c.alternatives.find(m => NO_MACHINE_RE.test(m))).match(NO_MACHINE_RE)[0].toLowerCase()} is not used in this program`);
       if (c.type === 'HIIT') {
         if (!isInt(c.rounds, 1, 40)) bad(p + '.rounds', 'whole number 1–40');
         if (!isInt(c.workSec, 5, 600)) bad(p + '.workSec', 'seconds, 5–600');

@@ -25,6 +25,7 @@
   const LIMITS = { hiitRounds: 16, zone2Minutes: 60, kcalStep: 150, lockoutDays: 5, hiitSessions: 4, stallSessions: 3, zone2Hr: [136, 148],
     autoSets: 1, autoReps: 2, autoRestSec: 30 }; // auto*: the largest sets / rep-range / rest change that may start accepted
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const NO_MACHINE_RE = /ellipt\w*|ski\s?erg|air bike|assault(?: bike)?|fan bike/i; // never used: the elliptical (disliked), the SkiErg and fan-wheel bike (not at the gym)
   const MACHINE_RE = /^[A-Za-z0-9][A-Za-z0-9 ./&()-]{0,39}$/; // plain machine names only: the name ends up in the cardio form
 
   const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -147,7 +148,7 @@
           else entry.date = x.date;
           const has = program.cardio.sessions[x.session];
           if (has.type !== kind && !/^(PUSH|PULL)/.test(x.session)) err(`${p}.type`, `${x.session} is a ${has.type} session and only push and pull sessions can switch between HIIT and Zone 2`);
-          if (x.machine !== undefined) { if (typeof x.machine === 'string' && /ellipt/i.test(x.machine)) err(`${p}.machine`, 'the elliptical is not used in this program'); else if (typeof x.machine === 'string' && MACHINE_RE.test(x.machine.trim())) entry.machine = x.machine.trim(); else err(`${p}.machine`, 'must be a machine name up to 40 characters, such as "Rower" (letters, numbers, spaces and . / & ( ) - only)'); }
+          if (x.machine !== undefined) { if (typeof x.machine === 'string' && NO_MACHINE_RE.test(x.machine)) err(`${p}.machine`, `the ${x.machine.match(NO_MACHINE_RE)[0].toLowerCase()} is not used in this program`); else if (typeof x.machine === 'string' && MACHINE_RE.test(x.machine.trim())) entry.machine = x.machine.trim(); else err(`${p}.machine`, 'must be a machine name up to 40 characters, such as "Rower" (letters, numbers, spaces and . / & ( ) - only)'); }
           if (x.type === 'hiit') {
             if (!/^(PUSH|PULL)/.test(x.session) && has.type === kind) err(`${p}.session`, 'HIIT is for push and pull days only');
             if (!isInt(x.rounds) || x.rounds < 1) err(`${p}.rounds`, 'required whole number, 1 or more');
