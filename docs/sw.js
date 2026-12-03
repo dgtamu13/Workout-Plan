@@ -1,5 +1,5 @@
 // Bump CACHE when shipping changes so clients drop old assets.
-const CACHE = 'training-calendar-v49';
+const CACHE = 'training-calendar-v50';
 const ASSETS = [
   './',
   'index.html',

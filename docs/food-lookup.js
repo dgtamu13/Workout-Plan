@@ -5,6 +5,8 @@
   if (typeof module === 'object' && module.exports) module.exports = lib; else root.FoodLookup = lib;
 })(typeof self !== 'undefined' ? self : this, function () {
   const BASE = 'https://world.openfoodfacts.org';
+  // Units of measure. Weight units are exact; volume units count 1 ml as 1 g (right for water-like foods, an estimate for others).
+  const UNIT_G = { g: 1, kg: 1000, oz: 28.3495, lb: 453.592, ml: 1, L: 1000, 'fl oz': 29.5735, cup: 240, tbsp: 15, tsp: 5 };
   const num = v => (v === null || v === undefined || v === '' || Number.isNaN(+v)) ? null : +v;
   const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
 
@@ -19,10 +21,16 @@
   const cleanBarcode = code => String(code || '').replace(/\s+/g, '');
 
   // "30 g", "1 cup (240 ml)", "2 tbsp (32g)": the gram or ml amount in brackets or at the start.
-  function servingGrams(p) {
-    const q = num(p.serving_quantity); if (q > 0 && q < 2000) return q;
-    const m = /(\d+(?:[.,]\d+)?)\s*(?:g|ml|gr)\b/i.exec(String(p.serving_size || '')); return m ? +m[1].replace(',', '.') : null;
+  // The label's serving as { amt, unit, g }: "330 ml" → 330 ml; "1 bar (45g)" → 45 g. g is the weight (ml counted as g).
+  const UNIT_ALIAS = { gr: 'g', l: 'L', 'fl oz': 'fl oz', 'fl. oz': 'fl oz', floz: 'fl oz' };
+  function servingParts(p) {
+    const m = /(\d+(?:[.,]\d+)?)\s*(fl\.?\s?oz|ml|kg|gr|g|oz|l)\b/i.exec(String(p.serving_size || ''));
+    const q = num(p.serving_quantity), unit = m ? (UNIT_ALIAS[m[2].toLowerCase().replace(/\s+/g, ' ')] || m[2].toLowerCase()) : (q > 0 ? 'g' : null);
+    const amt = q > 0 && q < 5000 && (!m || ['g', 'ml'].includes(unit)) ? q : m ? +m[1].replace(',', '.') : null;
+    if (!amt || !UNIT_G[unit]) return null;
+    const g = round(amt * UNIT_G[unit], 2); return g > 0 && g < 5000 ? { amt, unit, g } : null;
   }
+  const servingGrams = p => { const s = servingParts(p); return s ? s.g : null; };
 
   // One OFF product (or search hit) → { name, brand, code, kcal, p, f, c (per 100 g), servingG, servingLabel, warnings } or null.
   function parseProduct(p, code) {
@@ -45,11 +53,11 @@
     pr = pr ?? 0; fat = fat ?? 0; carb = carb ?? 0;
     if (kcal < 0 || kcal > 950 || pr + fat + carb > 105) warnings.push('These numbers look wrong for 100 g. Check them against the label before saving.');
     else if (kcal > 20 && Math.abs(4 * pr + 9 * fat + 4 * carb - kcal) > 0.35 * kcal + 25) warnings.push('Calories do not match protein, fat and carbs. Check them against the label.');
-    const name = String(p.product_name_en || p.product_name || p.generic_name || '').trim();
+    const sp = servingParts(p), name = String(p.product_name_en || p.product_name || p.generic_name || '').trim();
     const brand = String(p.brands || '').split(',')[0].trim();
     if (!name && !brand) warnings.push('No name on file: give it one.');
     return { name: name || 'Unnamed product', brand, code: code || String(p.code || ''), kcal: round(kcal), p: round(pr), f: round(fat), c: round(carb),
-      servingG: sg, servingLabel: String(p.serving_size || '').trim(), warnings };
+      servingG: sg, servingAmt: sp ? sp.amt : null, servingUnit: sp ? sp.unit : null, servingLabel: String(p.serving_size || '').trim(), warnings };
   }
 
   const request = async (url, fetchFn, timeoutMs = 12000) => {
@@ -81,9 +89,7 @@
     return ((j && j.products) || []).map(p => parseProduct(p, String(p.code || ''))).filter(Boolean).slice(0, 12);
   }
 
-  // Units of measure. Weight units are exact; volume units count 1 ml as 1 g (right for water-like foods, an estimate for others).
-  const UNIT_G = { g: 1, oz: 28.3495, ml: 1, 'fl oz': 29.5735, cup: 240, tbsp: 15, tsp: 5 };
-  const UNITS = Object.keys(UNIT_G), VOLUME = ['ml', 'fl oz', 'cup', 'tbsp', 'tsp'];
+  const UNITS = Object.keys(UNIT_G), VOLUME = ['ml', 'L', 'fl oz', 'cup', 'tbsp', 'tsp'];
   const unitGrams = (unit, servingG) => unit === 'serving' ? (servingG > 0 ? servingG : null) : (UNIT_G[unit] || null);
   const toGrams = (n, unit, servingG) => { const f = unitGrams(unit, servingG), v = num(n); return f && v !== null && v >= 0 ? round(v * f, 2) : null; };
   const fromGrams = (g, unit, servingG) => { const f = unitGrams(unit, servingG), v = num(g); return f && v !== null ? round(v / f, 2) : null; };
@@ -101,6 +107,7 @@
       kcal: round(num(edits.kcal) ?? prod.kcal, 2), p: round(num(edits.p) ?? prod.p, 2), f: round(num(edits.f) ?? prod.f, 2), c: round(num(edits.c) ?? prod.c, 2), custom: true };
     if (prod.code) doc.barcode = prod.code;
     if (prod.servingG) doc.servingG = prod.servingG;
+    if (prod.servingG && prod.servingAmt > 0 && UNIT_G[prod.servingUnit]) doc.sv = { amt: prod.servingAmt, unit: prod.servingUnit };
     const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
     return { id: prod.code ? `bc-${prod.code}` : `u-${slug}`, doc };
   }
