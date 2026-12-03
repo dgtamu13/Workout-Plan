@@ -1011,14 +1011,12 @@ function coreRows(session, k) {
 }
 // Cardio variety: the recommended machine rotates every 3 weeks through modalities that keep the session's intent (HIIT: hard
 // intervals around 80% effort; Zone 2: steady work at 136–148 bpm), starting from the program's own machine. The dropdown always
-// offers the rest. Elliptical is never offered. Watts are only compared on the same machine, so each new HIIT machine starts a baseline.
-const EXCLUDED_CARDIO = /ellipt/i, CARDIO_BLOCK_WEEKS = 3;
+// offers the rest. The elliptical, SkiErg and fan-wheel (air) bike are never offered. Watts are only compared on the same machine, so each new HIIT machine starts a baseline.
+const EXCLUDED_CARDIO = /ellipt|ski\s?erg|air bike|assault|fan bike/i, CARDIO_BLOCK_WEEKS = 3; // elliptical: disliked; SkiErg and fan-wheel bike: not at the user's gym
 const CARDIO_MODES = {
   'HIIT': [
     ['Rower', 'Damper 5–6, drive with the legs: a hard, repeatable 500 m pace.'],
-    ['Air Bike', 'Arms and legs together; push each interval to about 80% effort.'],
-    ['SkiErg', 'Hinge at the hips and pull with the lats; damper 6–8, hard but repeatable.'],
-    ['Stationary Bike', 'Set the resistance high enough that you cannot spin out; stand for the last 10 sec if you like.'],
+    ['Stationary Bike', 'Peloton or upright bike: set the resistance high enough that you cannot spin out; stand for the last 10 sec if you like.'],
     ['Treadmill', 'Hill sprints: 6–8% incline at a hard run you can hold for the whole interval.'],
     ['Stair Master', 'Fast steps with a light hand on the rail; pick the level that holds you near 80% effort.'],
   ],
@@ -1027,8 +1025,6 @@ const CARDIO_MODES = {
     ['Treadmill', 'Incline walk, about 3.5–4 mph at 8–10%.'],
     ['Rower', 'Damper 3–4, 18–22 strokes a minute, steady and easy.'],
     ['Stair Master', 'Slow, steady steps at a level that holds the zone; do not lean on the rails.'],
-    ['Air Bike', 'Easy pace, mostly legs, steady output.'],
-    ['SkiErg', 'Light, rhythmic pulls at a low stroke rate.'],
     ['Outdoor Walk', 'Brisk walk, hills if you have them (or an easy jog) to hold the zone.'],
   ],
 };

@@ -85,16 +85,19 @@ check('liftRows, coreRows and cardioPlan match for every phase and deload week i
   }
   assert.ok(n >= 48);
 });
-check('Cardio machine rotates every 3 weeks through machines that keep the intent, starts on the program machine, and never offers the elliptical', () => {
+check('Cardio machine rotates every 3 weeks through machines that keep the intent, starts on the program machine, and never offers the elliptical, SkiErg or fan-wheel bike', () => {
   const pick = (s, w) => run(`cardioPlan(${J(s)}, ${J(weekStart(w))})`);
-  assert.deepStrictEqual([1, 3, 4, 6, 7].map(w => pick('PUSH A', w).recommended), ['Rower', 'Rower', 'Air Bike', 'Air Bike', 'SkiErg']);
+  assert.deepStrictEqual([1, 3, 4, 6, 7].map(w => pick('PUSH A', w).recommended), ['Rower', 'Rower', 'Stationary Bike', 'Stationary Bike', 'Treadmill']);
   const seen = { HIIT: new Set(), 'Zone 2': new Set() };
-  for (const s of ['PUSH A', 'PULL A', 'LEGS A', 'PUSH B']) for (let w = 1; w <= 28; w++) { const c = pick(s, w); seen[c.type].add(c.recommended); assert.ok(!c.alts.includes(c.recommended)); assert.ok(![c.recommended, ...c.alts].some(m => /ellipt/i.test(m))); }
-  assert.ok(seen.HIIT.size >= 5 && seen['Zone 2'].size >= 6, [...seen.HIIT, ...seen['Zone 2']].join());
+  for (const s of ['PUSH A', 'PULL A', 'LEGS A', 'PUSH B']) for (let w = 1; w <= 28; w++) { const c = pick(s, w); seen[c.type].add(c.recommended); assert.ok(!c.alts.includes(c.recommended)); assert.ok(![c.recommended, ...c.alts].some(m => /ellipt|skierg|ski erg|air bike|assault/i.test(m))); }
+  assert.ok(seen.HIIT.size >= 4 && seen['Zone 2'].size >= 5, [...seen.HIIT, ...seen['Zone 2']].join());
   assert.ok(![...seen.HIIT].some(m => /Outdoor/.test(m)), 'HIIT only uses machines that can hold ~80% intervals');
-  const hit = pick('PUSH A', 4); assert.ok(/^Deload|Air Bike: /.test(hit.note) && /fresh watts baseline/.test(hit.note) && !/fresh watts baseline/.test(pick('PUSH A', 1).note));
+  const hit = pick('PUSH A', 4); assert.ok(/^Deload|Stationary Bike: /.test(hit.note) && /fresh watts baseline/.test(hit.note) && !/fresh watts baseline/.test(pick('PUSH A', 1).note));
   assert.ok(/136–148/.test(pick('LEGS A', 1).note + '136–148'), 'zone 2 note');
   const bad = JSON.parse(JSON.stringify(ProgramLib.BUILTIN)); bad.cardio.sessions['PUSH A'].machine = 'Elliptical'; assert.ok(ProgramLib.validate(bad).some(e => /elliptical/.test(e)));
+  const sk = JSON.parse(JSON.stringify(ProgramLib.BUILTIN)); sk.cardio.sessions['PULL A'].machine = 'SkiErg'; assert.ok(ProgramLib.validate(sk).some(e => /skierg is not used/.test(e)));
+  const ab = JSON.parse(JSON.stringify(ProgramLib.BUILTIN)); ab.cardio.sessions['LEGS B'].alternatives = ['Rower', 'Air Bike']; assert.ok(ProgramLib.validate(ab).some(e => /air bike is not used/.test(e)));
+  assert.ok(!ProgramLib.DEFAULT.cardio.sessions['LEGS A'].alternatives.some(m => /skierg|air bike/i.test(m)), 'the built-in program lists only equipment the gym has');
   const bad2 = JSON.parse(JSON.stringify(ProgramLib.BUILTIN)); bad2.cardio.sessions['LEGS A'].alternatives = ['Treadmill', 'Cross Trainer Elliptical']; assert.ok(ProgramLib.validate(bad2).some(e => /elliptical/.test(e)));
 });
 check('Progression step (+5 upper, +10 lower) matches the old rule for every exercise', () => {
