@@ -15,6 +15,7 @@ The agent runs **once a week, Sunday at 10 pm Eastern**. It reads the Training C
   - Over a 4-week window, if less than about 60% of the weight lost was fat (lean mass falling while weight falls), slow the deficit and say so.
   - Waist down with weight flat is a successful recomposition: hold.
   - Run weeks and test weeks (Benchmarks) need fuel: do not trim in a deload or test week.
+- **Steps (Body tab, `Steps` column).** The goal is 8,000 to 10,000 a day, and rest days (Wed and Sun) carry an easy 30-45 minute walk plus ten minutes of hip and hamstring mobility, no running. Use the 7-day average: under 7,000 and the loss is slower than target, raise the steps goal in the note before trimming calories; over 12,000 with the loss too fast, low readiness or falling lifts, add calories back or ease the steps. A blank column means steps are not being logged: say so.
 - **Distribution.** Put carbs around training days and keep rest-day calories lower; trim carbs first, fat second.
 - **Current numbers (Dec 2).** Targets are 2,500 kcal training / 2,150 rest, never changed. The first step is -150 on each (2,350 / 2,000) for approval; meals were not logged before this, so true maintenance is unknown. Re-check after two weeks of logged meals.
 
@@ -145,6 +146,7 @@ The agent reads the "Training Calendar" Sheet in the "Training Calendar Data" fo
 | `Workouts` | Sets, weights, reps, cardio fields (stalls, double progression, HIIT output). For lifts, `Weight` is the number read off the machine in its own unit (`Unit` = `lb×reps`, `kg×reps` or `plate×reps`), `Machine` names it, and `Ref Weight (lb)` is the same load converted to the exercise's reference machine (`Ref Machine`). `e1RM (lb)` is in reference pounds. |
 | `Machines` | One row per exercise and machine it was logged on: unit, plate weight, `Ref lb per unit` (the conversion factor), how it was calibrated (`reference`, `manual`, `auto` from N switches, or `uncalibrated`), the reference machine, sessions and last use. |
 | `Body` | Bodyweight for the 7-day average. |
+| `Body` extras | The `Steps` column is the day's step total (goal 8,000-10,000). |
 | `Meals` | What was eaten against the targets. |
 | `Fatigue` | Readiness check-ins for the pull-forward rule. |
 | `Benchmarks` | The user's RCFA test results (chin-ups, 4-mile with the 2-mile split, 1-mile, 800 m in boots, easy run, carry, sandbags, wall, circuit) against the standard, and the current stage. |

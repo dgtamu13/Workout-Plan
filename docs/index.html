@@ -223,6 +223,9 @@ input::placeholder, textarea::placeholder { color:var(--fg3); }
 .mach .link-btn { background:none; border:0; padding:0; font:inherit; font-size:.76rem; color:var(--fg3); text-decoration:underline; cursor:pointer; }
 .mach-info { font-size:.76rem; color:var(--fg2); }
 .finder { position:fixed; inset:0; z-index:90; background:var(--bg); overflow:auto; padding:16px 16px calc(24px + env(safe-area-inset-bottom, 0px)); max-width:640px; margin:0 auto; }
+.rest-card .rest-step { margin:10px 0; line-height:1.5; }
+.rest-card ul { margin:6px 0 0 18px; padding:0; }
+.rest-card li { margin:3px 0; }
 .fd-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
 .fd-head h3 { margin:0; }
 .finder .grid-form { margin-top:10px; }
@@ -1791,6 +1794,20 @@ function _doRender() {
   drawCharts();
 }
 
+// Rest days are for recovery, not for doing nothing: an easy walk (the cheapest fat-loss lever) and ten minutes of hip and hamstring work for the
+// IT band and low back. No running or extra lifting.
+const MOBILITY = [['Foam roll the outer thigh and hip (IT band side)', '1 min each side'], ['Glute bridge', '2 × 12'], ['Clamshell or side-lying leg raise', '2 × 15 each side'],
+  ['Hamstring stretch (lying, strap or towel)', '45 sec each side'], ['Hip flexor stretch (half kneeling)', '45 sec each side'], ['Thoracic rotation (on all fours)', '8 each side']];
+function restCard(k) {
+  const avg = stepsAvg(addDays(k, -1)), today = bodyLog[k] && num(bodyLog[k].steps);
+  return `<div class="card rest-card"><h3>Rest day <span>recover, do not train</span></h3>
+    <div class="rest-step"><b>1. Walk 30 to 45 minutes</b>, easy pace, outside if you can. Aim for ${STEPS_GOAL[0].toLocaleString()} to ${STEPS_GOAL[1].toLocaleString()} steps today.${avg ? ` Your 7-day average is ${avg.toLocaleString()}.` : ''}${today ? ` Logged today: ${today.toLocaleString()}.` : ''}</div>
+    <div class="rest-step"><b>2. Mobility, about 10 minutes</b> (for the IT band and tight hamstrings)
+      <ul>${MOBILITY.map(([n, d]) => `<li>${esc(n)} <span class="note">${esc(d)}</span></li>`).join('')}</ul></div>
+    <div class="rest-step"><b>3. Sleep 7 to 8 hours.</b> No running and no extra lifting today.</div>
+    <div class="submit-row"><button class="primary" data-act="goto-tab" data-tab="body">Log steps and weight</button></div>
+    <div class="note">If you trained anyway, choose the session at the top of the page.</div></div>`;
+}
 function dayHead(k, session) {
   const c = COLOR[session] || 'var(--fg3)';
   const opts = ['', ...SESSIONS, 'REST'].map(s => `<option value="${s}" ${s === (session || '') ? 'selected' : ''}>${s ? (s === 'REST' ? 'Rest' : s) : '—'}</option>`).join('');
@@ -1839,7 +1856,7 @@ function renderDay(type) {
     const msg = programInfo(k).status === 'complete' ? `The ${PROGRAM_WEEKS}-week program ended ${long(fromKey(programEnd()))}.` : `The program starts ${long(START)}.`;
     return dayHead(k, session) + `<div class="empty">${msg}<br>To log a session on this day anyway, choose one above.</div>`;
   }
-  if (session === 'REST') return dayHead(k, session) + `<div class="empty">Rest day. Walk, stretch, or do mobility work.<br>If you trained anyway, choose the session above.</div>`;
+  if (session === 'REST') return dayHead(k, session) + restCard(k);
   const d = getDraft(type);
   const checkinOpts = `<option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>`;
   const checkinBanner = !fatigueLog[k]?.done ? `<div class="checkin-banner" id="checkinBanner">
@@ -2214,9 +2231,10 @@ function workoutRows(list) {
 const rowsToCSV = rows => rows.map(r => r.map(cq).join(',')).join('\r\n');
 function toCSV(list) { return rowsToCSV(workoutRows(list)); }
 function bodyRows() {
-  const rows = [['Date','Weight (lb)','Body Fat (%)','Muscle (%)','Waist (in)','Lean Mass (lb)','Fat Mass (lb)','7-day Avg Weight (lb)','Notes','Logged At']];
+  const rows = [['Date','Weight (lb)','Body Fat (%)','Muscle (%)','Waist (in)','Lean Mass (lb)','Fat Mass (lb)','7-day Avg Weight (lb)','Notes','Logged At','Steps']];
   const all = bodyEntries();
-  all.forEach(e => rows.push([e.date, e.weight, e.bf, e.muscle, e.waist, leanOf(e) ? r1(leanOf(e)) : '', fatOf(e) ? r1(fatOf(e)) : '', avg7(all, e.date) ? r1(avg7(all, e.date)) : '', e.notes, stamp(e.submittedAt)]));
+  Object.values(bodyLog).filter(e => BODY_NUM.some(f => num(e[f]) > 0)).sort((a, b) => a.date.localeCompare(b.date))
+    .forEach(e => rows.push([e.date, e.weight, e.bf, e.muscle, e.waist, leanOf(e) ? r1(leanOf(e)) : '', fatOf(e) ? r1(fatOf(e)) : '', avg7(all, e.date) ? r1(avg7(all, e.date)) : '', e.notes, stamp(e.submittedAt), e.steps ?? '']));
   return rows;
 }
 function bodyCSV() { return rowsToCSV(bodyRows()); }
@@ -2495,6 +2513,10 @@ const openDetails = new Set();
 const SLOTS = ['Breakfast','Lunch','Snack','Dinner'];
 const SLOT_TIME = { Breakfast:'8:00 am', Lunch:'12:30 pm', Snack:'4:00 pm', Dinner:'7:30 pm' };
 const BODY_F = ['weight','bf','muscle','waist'];
+const BODY_NUM = [...BODY_F, 'steps']; // steps (daily total, goal 8,000-10,000) are saved with the day's body entry, alone if need be
+const STEPS_GOAL = [8000, 10000];
+const stepDays = () => Object.values(bodyLog).filter(e => num(e.steps) > 0).sort((a, b) => a.date.localeCompare(b.date));
+function stepsAvg(k, n = 7) { const lo = addDays(k, -(n - 1)), l = stepDays().filter(e => e.date >= lo && e.date <= k); return l.length ? Math.round(l.reduce((a, e) => a + e.steps, 0) / l.length) : null; }
 const r1 = v => Math.round(v * 10) / 10;
 const sgn = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);
 const addDays = (k, n) => { const d = fromKey(k); d.setDate(d.getDate() + n); return keyOf(d); };
@@ -2544,14 +2566,14 @@ function bodyCoach(k) {
 }
 function getBodyDraft(k) {
   const id = `${k}_body`;
-  if (!drafts[id]) { const s = bodyLog[k]; drafts[id] = s ? stripMeta(clone(s)) : { date:k, weight:null, bf:null, muscle:null, waist:null, notes:'' }; }
+  if (!drafts[id]) { const s = bodyLog[k]; drafts[id] = s ? stripMeta(clone(s)) : { date:k, weight:null, bf:null, muscle:null, waist:null, steps:null, notes:'' }; }
   return drafts[id];
 }
 function bodyDirty(k) {
   const d = drafts[`${k}_body`], s = bodyLog[k];
   if (!d) return false;
-  if (!s) return BODY_F.some(f => num(d[f]) !== null) || !!d.notes;
-  return BODY_F.some(f => num(d[f]) !== num(s[f])) || (d.notes || '') !== (s.notes || '');
+  if (!s) return BODY_NUM.some(f => num(d[f]) !== null) || !!d.notes;
+  return BODY_NUM.some(f => num(d[f]) !== num(s[f])) || (d.notes || '') !== (s.notes || '');
 }
 function bodyDerived(d) {
   const first = bodyEntries()[0];
@@ -2577,6 +2599,10 @@ function renderBody() {
     <div class="card"><h3>Scale + tape <span>bioimpedance readings, waist at the navel</span></h3>
       <div class="grid-form">${fld('weight', 'Weight (lb)', '0.1')}${fld('bf', 'Body fat (%)', '0.1')}${fld('muscle', 'Muscle (%)', '0.1')}${fld('waist', 'Waist (in)', '0.25')}</div>
       <div id="bDerived" class="kv" style="margin-top:16px">${bodyDerived(d)}</div>
+    </div>
+    <div class="card"><h3>Steps <span>goal ${STEPS_GOAL[0].toLocaleString()}–${STEPS_GOAL[1].toLocaleString()} a day</span></h3>
+      <div class="grid-form">${fld('steps', 'Steps (the day total, from your phone or watch)', '100')}</div>
+      <div class="note" style="margin-top:8px">${stepsAvg(k) ? `7-day average <b>${stepsAvg(k).toLocaleString()}</b> steps${stepsAvg(k) < STEPS_GOAL[0] ? '. Below goal: add a walk before cutting calories.' : '.'}` : 'Log the day\'s total in the evening or the next morning. Steps burn fat without costing recovery.'}</div>
     </div>
     ${submitBar2('body', k, d.notes, bodyLog[k], bodyDirty(k), 'How you slept, travel, a big salty dinner, anything that skews the scale')}
     ${bodyLog[k] ? `<div style="margin-top:8px"><button class="mini danger" data-act="b-del">Delete this entry</button></div>` : ''}
@@ -2907,8 +2933,8 @@ async function saveDoc(col, docId, doc, sid) {
 }
 async function submitBody() {
   const k = keyOf(selected), id = `${k}_body`, d = getBodyDraft(k);
-  if (!BODY_F.some(f => num(d[f]) !== null)) { status[id] = { cls:'err', text:'Enter at least one number first.' }; renderNow(); return; }
-  const doc = { date:k, weight:num(d.weight), bf:num(d.bf), muscle:num(d.muscle), waist:num(d.waist), notes:d.notes || '', submittedAt:new Date().toISOString() };
+  if (!BODY_NUM.some(f => num(d[f]) !== null)) { status[id] = { cls:'err', text:'Enter at least one number first.' }; renderNow(); return; }
+  const doc = { date:k, weight:num(d.weight), bf:num(d.bf), muscle:num(d.muscle), waist:num(d.waist), steps:num(d.steps), notes:d.notes || '', submittedAt:new Date().toISOString() };
   bodyLog[k] = doc; lsSet(LS.body, bodyLog); sheetsPublishSoon();
   drafts[id] = stripMeta(clone(doc)); saveDraftsSoon();
   await saveDoc('body', k, doc, id);
@@ -3419,6 +3445,7 @@ main.addEventListener('click', async e => {
     if (db) { try { await db.collection('foods').doc(id).set(doc); } catch { newFood.msg = `Saved ${name} on this device only.`; } }
     renderNow(); return;
   }
+  if (act === 'goto-tab') { tab = b.dataset.tab; openPicker = null; renderNow(); return; }
   if (act === 'p-range') { pr.range = b.dataset.v; pr.wk = undefined; renderNow(); return; }
   if (act === 'b-range') { bodyRange = +b.dataset.v; renderNow(); return; }
   if (act === 'p-wk') { pr.wk = addDays(pr.wk || mondayOf(todayKey()), 7 * +b.dataset.v); renderNow(); return; }
