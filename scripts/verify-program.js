@@ -124,14 +124,13 @@ check('RCFA program validates and adds chin-ups, runs, test skills and prehab', 
   assert.deepStrictEqual(['PUSH A', 'PULL A', 'PUSH B', 'PULL B'].map(s => [cardio[s].machine, ...cardio[s].alternatives].includes('Outdoor Run')), [true, true, true, true], 'push and pull days run');
   assert.deepStrictEqual(['LEGS A', 'LEGS B'].map(s => cardio[s].machine), ['Stationary Bike', 'Stationary Bike'], 'leg days stay off the road (IT band)');
   const core = Object.values(R.core.circuits).flatMap(c => c.exercises.map(e => e.name));
-  for (const n of ["Farmer's Hold (2 DBs)", 'DB Hang Clean and Press', 'Sprawl and Pop-Up', 'Dead Hang', 'Banded Lateral Walk']) assert.ok(core.includes(n), n);
+  for (const n of ["Farmer's Hold (2 DBs)", 'DB Hang Clean and Press', 'Sprawl and Pop-Up', 'Explosive Pull-Up', 'Dead Hang', 'Banded Lateral Walk']) assert.ok(core.includes(n), n);
   // The user wants abs, obliques, serratus and traps built: obliques (woodchop, Pallof, landmine, side plank), serratus (cable punch), abs (weighted crunch, leg raise), traps (shrugs twice a week)
   for (const n of ['Cable Woodchop', 'Pallof Press', 'Landmine Rotation', 'Side Plank w/ Hip Dip', 'Serratus Punch (cable)', 'Cable Crunch', 'Hanging Leg Raise']) assert.ok(core.includes(n), n);
   assert.ok(names('PULL A').includes('DB Shrug') && names('PULL B').includes('Barbell Shrug'));
   assert.deepStrictEqual([R.sessions['PULL A'], R.sessions['PULL B']].map(s => s.exercises.find(e => /Shrug/.test(e.name)).muscleGroup), [['Traps'], ['Traps']]);
   assert.ok(!core.includes("Farmer's Carry") && !core.includes('Sandbag to Platform') && !core.includes('Rush and Prone Drill'), 'no carries, sandbags or rushes: the user has no room or equipment');
-  assert.ok(!names('LEGS A').includes('Walking Lunges') && names('LEGS A').includes('Reverse Lunges'), 'no walking lunges (no room to walk)');
-  const rl = R.sessions['LEGS A'].exercises.find(e => e.name === 'Reverse Lunges'); assert.deepStrictEqual([rl.pattern, rl.perSide, rl.reps], ['lunge', 'leg', { low: 12, high: 15 }]);
+  assert.ok(names('LEGS A').includes('Walking Lunges') && !core.includes('Wall Drill (ledge pull and mantle)'), 'walking lunges stay (the user can do them); no wall or ledge for the wall drill');
   for (const c of Object.values(R.core.circuits)) assert.ok(c.exercises.reduce((n, e) => n + e.sets, 0) <= 12, 'a core circuit stays about 10 to 12 minutes');
   assert.deepStrictEqual(ProgramLib.BUILTIN.version, 1, 'v1 is unchanged');
 });

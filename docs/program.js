@@ -90,7 +90,7 @@
 
   // Built-in v2, the default: v1 adapted for Ranger Combat Fitness Assessment (RCFA) prep on about four training days a week.
   // Strict chin-ups on both pull days, runs on push and pull days (bike on leg days, easier on the IT band), short core circuits
-  // that train the test's carry, sandbag, rush and grip tasks without walking space or sandbags (dumbbell holds and cleans, sprawls in place, reverse lunges in place of walking lunges) plus hip and hamstring prehab, and a few duplicate accessories dropped
+  // that train the test's carry, sandbag, rush and grip tasks without walking space or sandbags (dumbbell holds and cleans, sprawls in place, pull-ups in place of the wall) plus hip and hamstring prehab, and a few duplicate accessories dropped
   // so a session (lift, short circuit, run) fits about 75 minutes. v1 stays as BUILTIN for reference and tests.
   const RCFA = (() => {
     const p = JSON.parse(JSON.stringify(BUILTIN)), L = p.sessions, find = (s, n) => L[s].exercises.findIndex(e => e.name === n);
@@ -102,7 +102,6 @@
     L['PULL A'].exercises.unshift({ name: 'Strict Chin-Up', muscleGroup: ['Back', 'Biceps'], pattern: 'vertical-pull', role: 'compound', sets: 3, reps: { low: 3, high: 8 }, rir: { low: 2, high: 3 }, restSec: 120, progression: 'upper', cue: 'Test standard: palms toward you, dead hang to chin over the bar, no kip. Log 0 lb (bodyweight); stop 2 reps short of failure' });
     Object.assign(L['PULL B'].exercises[find('PULL B', 'Weighted Pull-Ups')], { name: 'Weighted Chin-Ups', cue: 'Palms toward you (the test grip), full dead hang every rep; add weight once 3 × 6 bodyweight reps are clean' });
     L['LEGS A'].exercises.splice(find('LEGS A', 'Seated Calf Raise'), 1);
-    Object.assign(L['LEGS A'].exercises[find('LEGS A', 'Walking Lunges')], { name: 'Reverse Lunges', reps: { low: 12, high: 15 }, cue: 'Hold dumbbells; step back, front shin vertical, stay upright. Needs no walking space' }); // no room to walk
     L['LEGS A'].exercises[find('LEGS A', 'Romanian Deadlift')].cue = 'Neutral spine, push the hips back, stop where the hamstrings stop you (do not round the low back)';
     L['LEGS B'].exercises[find('LEGS B', 'Deficit RDL')] = { name: 'Single-Leg RDL', muscleGroup: ['Hamstrings', 'Glutes'], pattern: 'hip-hinge', role: 'secondary', sets: 3, reps: { low: 8, high: 10 }, perSide: 'leg', rir: { low: 2, high: 2 }, restSec: { low: 90, high: 120 }, progression: 'lower', cue: 'DB in the opposite hand; hips square, slow lowering. Builds hip stability for running (IT band) without loading the low back' };
     p.core.circuits = {
@@ -115,7 +114,7 @@
       B: { sessions: ['PULL A', 'PULL B'], exercises: [
         { name: 'Sprawl and Pop-Up', sets: 3, target: '8 reps' },
         { name: 'Dead Hang', sets: 2, target: '30 sec' },
-        { name: 'Wall Drill (ledge pull and mantle)', sets: 2, target: '3 reps' },
+        { name: 'Explosive Pull-Up', sets: 2, target: '3 reps' },
         { name: 'Cable Woodchop', sets: 3, target: '12/side' },
         { name: 'Pallof Press', sets: 2, target: '12 reps' },
       ] },
