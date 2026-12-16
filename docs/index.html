@@ -2765,10 +2765,14 @@ const fdPer100 = () => FoodLookup.per100(fd.raw, fd.basis, fdServG());
 const fdEatG = () => FoodLookup.toGrams(fd.eat.n, fd.eat.unit, fdServG());
 const fdTotals = (v, g) => !v || v.kcal === null ? 'Enter the numbers and the serving size to see the totals.' : g === null ? 'Enter how much you ate.'
   : `${Math.round(v.kcal * g / 100)} kcal · ${Math.round((v.p || 0) * g / 10) / 10} P · ${Math.round((v.f || 0) * g / 10) / 10} F · ${Math.round((v.c || 0) * g / 10) / 10} C`;
-function fdStart(prod, basis) {
-  const sg = prod.servingG || '';
-  fd.prod = prod; fd.basis = basis; fd.msg = ''; fd.raw = { name:prod.name, kcal:prod.kcal, p:prod.p, f:prod.f, c:prod.c };
-  fd.sv = { amt:sg, unit:'g' }; fd.eat = basis === 'serv' || sg ? { n:1, unit:'serving' } : { n:100, unit:'g' }; fdDraw();
+// A product with a serving size opens as ONE SERVING exactly as the label prints it, eaten amount = 1 serving. One without a serving
+// size opens per 100 g with the amount in grams (change the unit to ml, oz, kg, ...). A blank form (not in the database) is per serving.
+function fdStart(prod, blank) {
+  const sg = prod.servingG || 0, k = sg ? sg / 100 : 1, r1x = v => Math.round(v * k * 10) / 10;
+  fd.prod = prod; fd.msg = ''; fd.basis = blank || sg ? 'serv' : 'p100';
+  fd.raw = blank ? { name:prod.name, kcal:'', p:'', f:'', c:'' } : { name:prod.name, kcal:r1x(prod.kcal), p:r1x(prod.p), f:r1x(prod.f), c:r1x(prod.c) };
+  fd.sv = sg ? { amt:prod.servingAmt || sg, unit:prod.servingUnit || 'g' } : { amt:'', unit:'g' };
+  fd.eat = fd.basis === 'serv' ? { n:1, unit:'serving' } : { n:100, unit:'g' }; fdDraw();
 }
 const fdBlank = warn => ({ name:'', brand:'', code:'', kcal:'', p:'', f:'', c:'', servingG:null, servingLabel:'', warnings:warn ? [warn] : [] });
 const fdPerNote = (v, sg, serv) => !serv ? '' : !sg ? 'Enter the serving size from the label.' : v && v.kcal !== null ? `= ${Math.round(v.kcal)} kcal · ${v.p ?? 0} P · ${v.f ?? 0} F · ${v.c ?? 0} C per 100 g (${sg} g serving)` : `Serving = ${sg} g.`;
@@ -2785,7 +2789,7 @@ function fdDraw() {
       ${P.warnings.map(w => `<div class="trend-alert warn">${esc(w)}</div>`).join('')}
       <div class="field-label">The label numbers are</div>
       <div class="seg" role="group">${[['serv', 'Per serving'], ['p100', 'Per 100 g']].map(([k, l]) => `<button data-act="fd-basis" data-v="${k}" aria-pressed="${fd.basis === k}">${l}</button>`).join('')}</div>
-      <div class="note">${serv ? 'Type them exactly as printed on the label, for one serving. The app works out per 100 g for you.' : 'Per 100 g. Check against the label and edit if it is wrong.'}</div>
+      <div class="note">${serv ? 'One serving, as printed on the label. Check it against your package and edit if it differs.' : 'Per 100 g. No serving size on file: enter the amount you ate in g, ml, oz, kg or any unit below, or add a serving size.'}</div>
       <div class="grid-form">${field('fdName', 'Name', fd.raw.name, 'text')}${field('fdKcal', 'kcal', fd.raw.kcal)}${field('fdP', 'Protein g', fd.raw.p)}${field('fdF', 'Fat g', fd.raw.f)}${field('fdC', 'Carbs g', fd.raw.c)}</div>
       <div class="field-label" style="margin-top:12px">Serving size on the label${serv ? '' : ' (optional)'}</div>
       <div class="fd-amt"><input id="fdSvA" type="number" inputmode="decimal" min="0" step="any" value="${esc(fd.sv.amt)}" aria-label="Serving size"><select id="fdSvU" aria-label="Serving size unit">${units(FoodLookup.UNITS, fd.sv.unit)}</select></div>
@@ -2817,7 +2821,7 @@ function fdOpen(slot, manual) {
   fdClose(); fd = { slot, tab:'scan', msg:'', prod:null, results:null, busy:false };
   const el = Object.assign(document.createElement('div'), { id:'finder', className:'finder', role:'dialog' }); el.setAttribute('aria-label', 'Add food');
   document.body.appendChild(el); document.body.classList.add('finding');
-  if (manual) fdStart(fdBlank(), 'serv'); else { fdDraw(); fdStartScan(); }
+  if (manual) fdStart(fdBlank(), true); else { fdDraw(); fdStartScan(); }
 }
 async function fdStartScan() {
   fdStopScan(); const video = document.getElementById('fdVideo'); if (!video || !fd) return;
@@ -2847,13 +2851,13 @@ async function fdCode(raw) {
   if (!fd || fd.busy) return; const code = FoodLookup.cleanBarcode(raw);
   fdStopScan(); fd.busy = true; fd.code = code; fd.msg = 'Looking up ' + code + '…'; fdDraw();
   const local = Object.values(foods).find(f => f.barcode === code);
-  if (local) { fd.busy = false; return fdStart({ name:local.name, brand:'', code, kcal:local.kcal, p:local.p, f:local.f, c:local.c, servingG:local.servingG || null, servingLabel:'', warnings:[] }, 'p100'); }
+  if (local) { fd.busy = false; return fdStart({ name:local.name, brand:'', code, kcal:local.kcal, p:local.p, f:local.f, c:local.c, servingG:local.servingG || null, servingAmt:local.sv?.amt || null, servingUnit:local.sv?.unit || null, servingLabel:'', warnings:[] }); }
   try {
     const r = await FoodLookup.lookup(code);
     if (!fd) return; fd.busy = false;
     if (r.invalid) { fd.msg = `${code} is not a valid barcode. Check the digits.`; fdDraw(); return fdStartScan(); }
-    if (r.notFound) return fdStart({ ...fdBlank('Not in the database: type the numbers from the label. The next scan of this barcode will find it.'), code }, 'serv');
-    fdStart(r.product, 'p100');
+    if (r.notFound) return fdStart({ ...fdBlank('Not in the database: type the numbers from the label. The next scan of this barcode will find it.'), code }, true);
+    fdStart(r.product);
   } catch { if (!fd) return; fd.busy = false; fd.msg = navigator.onLine === false ? 'You are offline. Foods you scanned before still work; new ones need a connection.' : 'The food database did not answer. Try again, or use Quick add.'; fdDraw(); fdStartScan(); }
 }
 function fdAddItem(id, doc, g, u = 'g') {
@@ -2881,7 +2885,7 @@ document.addEventListener('click', async e => {
     catch { fd.results = []; fd.msg = navigator.onLine === false ? 'You are offline.' : 'The food database did not answer. Try again.'; }
     if (fd) { fd.busy = false; fdDraw(); } return;
   }
-  if (act === 'fd-pick') { fdStart(fd.results[+b.dataset.i], 'p100'); return; }
+  if (act === 'fd-pick') { fdStart(fd.results[+b.dataset.i]); return; }
   if (act === 'fd-basis') {
     fdSnap(); if (!fd.raw || fd.basis === b.dataset.v) return;
     let sg = fdServG(); if (!sg) { fd.sv = { amt:100, unit:'g' }; sg = 100; }
@@ -2895,7 +2899,7 @@ document.addEventListener('click', async e => {
     const t = document.getElementById('fdTotals'), say = m => { if (t) t.textContent = m; };
     if (!name || !v || [v.kcal, v.p, v.f, v.c].some(x => x === null)) return say(fd.basis === 'serv' && !fdServG() ? 'Fill in the name, all four numbers and the serving size.' : 'Fill in the name and all four numbers.');
     if (fd.slot && g === null) return say('Enter how much you ate.');
-    const { id, doc } = FoodLookup.toFood({ ...fd.prod, servingG:fdServG() || null }, { name, ...v }); fdAddItem(id, doc, g, fd.eat.unit); return;
+    const { id, doc } = FoodLookup.toFood({ ...fd.prod, servingG:fdServG() || null, servingAmt:num(fd.sv.amt), servingUnit:fd.sv.unit }, { name, ...v }); fdAddItem(id, doc, g, fd.eat.unit); return;
   }
   if (act === 'fd-quick') {
     const v = id => document.getElementById(id).value, q = FoodLookup.quickFood(v('qaName'), v('qaKcal'), v('qaP'), v('qaF'), v('qaC'), Date.now());
