@@ -117,7 +117,7 @@ check('A rest day pushes the rest of the schedule a day later: sessions, weeks, 
   } finally { run("REST_DAYS.length = 0; _dlFor = null"); }
 });
 
-console.log('Training-days schedule (sessions roll forward)');
+console.log('Training-days schedule (fixed by the calendar)');
 check('Sessions rotate over the training days only; other days are REST', () => {
   clearLogs(); run("trainDays = [2, 3, 5, 6]; NOW = '2026-10-20'");
   try {
@@ -126,20 +126,20 @@ check('Sessions rotate over the training days only; other days are REST', () => 
     assert.strictEqual(info('2026-11-17').week, 5); assert.ok(info('2026-11-17').deload, 'deload weeks stay calendar weeks');
   } finally { run('trainDays = null; NOW = null'); }
 });
-check('A missed or skipped session rolls forward to the next training day', () => {
+check('A missed or skipped session stays on its date: the schedule never shifts', () => {
   clearLogs(); run("trainDays = [2, 3, 5, 6]; NOW = '2026-10-23'");
   try {
+    const plan = () => ['2026-10-20', '2026-10-21', '2026-10-23', '2026-10-24', '2026-10-27', '2026-10-28', '2026-10-30'].map(k => info(k).session);
+    const base = plan();
+    assert.deepStrictEqual(base, ['PUSH A', 'PULL A', 'LEGS A', 'PUSH B', 'PULL B', 'LEGS B', 'PUSH A']);
     logLift('2026-10-20', 'Incline DB Press', sets(45, [12, 12]), 'PUSH A');
     run(`workouts['2026-10-21_lift'] = { date:'2026-10-21', type:'lift', session:'PULL A', skipped:true, skipReason:'No time', exercises:[] }`);
-    assert.strictEqual(info('2026-10-23').session, 'PULL A', 'Wednesday was skipped: PULL A is due Friday');
-    assert.strictEqual(info('2026-10-24').session, 'LEGS A');
-    assert.strictEqual(info('2026-10-21').session, 'PULL A', 'past days show what was due then');
-    run("NOW = '2026-10-20'"); assert.strictEqual(info('2026-10-20').session, 'PUSH A', 'today keeps the session you are doing'); assert.strictEqual(info('2026-10-21').session, 'PULL A');
+    assert.deepStrictEqual(plan(), base, 'a skipped Wednesday does not move PULL A to Friday');
+    run(`workouts['2026-10-23_lift'] = { date:'2026-10-23', type:'lift', session:'LEGS A', skipped:true, skipReason:'Sick or injured', exercises:[] }`);
+    assert.deepStrictEqual(plan(), base, 'skipping today changes nothing ahead');
     run(`workouts['2026-10-26_lift'] = { date:'2026-10-26', type:'lift', session:'LEGS B', exercises:[{ name:'Back Squat', planned:'Back Squat', skipped:false, sets:[{ w:135, r:5 }] }] }`);
-    run("NOW = '2026-10-27'"); assert.strictEqual(info('2026-10-27').session, 'PUSH A', 'a session done on an off day (picked by hand) counts; the next one follows it');
-    run("NOW = '2026-10-23'"); run(`workouts['2026-10-23_lift'] = { date:'2026-10-23', type:'lift', session:'PULL A', skipped:true, skipReason:'Sick or injured', exercises:[] }`);
-    assert.strictEqual(info('2026-10-24').session, 'PULL A', 'skipping today leaves that session due on the next training day');
-    logLift('2026-10-13', 'Incline DB Press', sets(45, [12]), 'LEGS B'); run("NOW = '2026-10-20'");
+    run("NOW = '2026-10-27'"); assert.deepStrictEqual(plan(), base, 'a session done by hand on an off day does not move the plan');
+    run("NOW = '2026-10-20'"); logLift('2026-10-13', 'Incline DB Press', sets(45, [12]), 'LEGS B');
     assert.strictEqual(info('2026-10-20').session, 'PUSH A', 'sessions before Day 1 do not count');
   } finally { clearLogs(); run('trainDays = null; NOW = null'); }
 });
