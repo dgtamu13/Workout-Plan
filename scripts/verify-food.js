@@ -74,7 +74,7 @@ const GREEK = { code: '0036000291452', product_name: 'Plain Greek Yogurt', brand
   check('toFood makes a per-100 g custom food keyed by barcode; edits win; the brand is added once', () => {
     const p = F.parseProduct(GREEK, '0036000291452');
     const a = F.toFood(p); assert.strictEqual(a.id, 'bc-0036000291452');
-    assert.deepStrictEqual(a.doc, { name: 'Plain Greek Yogurt (Fage)', kcal: 59, p: 10.3, f: 0.4, c: 3.6, custom: true, barcode: '0036000291452', servingG: 170 });
+    assert.deepStrictEqual(a.doc, { name: 'Plain Greek Yogurt (Fage)', kcal: 59, p: 10.3, f: 0.4, c: 3.6, custom: true, barcode: '0036000291452', servingG: 170, sv: { amt: 170, unit: 'g' } });
     const b = F.toFood(p, { name: 'Fage 0% Greek', kcal: '57', p: '10', f: '', c: '3.5' }); assert.deepStrictEqual([b.doc.name, b.doc.kcal, b.doc.p, b.doc.f, b.doc.c], ['Fage 0% Greek', 57, 10, 0.4, 3.5]);
     assert.strictEqual(F.toFood({ ...p, name: 'Fage Greek Yogurt' }).doc.name, 'Fage Greek Yogurt', 'brand already in the name');
     assert.strictEqual(F.toFood({ name: 'Home soup', kcal: 80, p: 4, f: 2, c: 10, code: '', brand: '' }).id, 'u-home-soup');
@@ -101,6 +101,15 @@ const GREEK = { code: '0036000291452', product_name: 'Plain Greek Yogurt', brand
     assert.strictEqual(F.toGrams(1.5, 'serving', 40), 60); assert.strictEqual(F.toGrams(1, 'serving', null), null);
     assert.strictEqual(F.toGrams(1, 'bushel'), null); assert.strictEqual(F.toGrams(-1, 'g'), null); assert.strictEqual(F.toGrams('', 'g'), null);
     assert.strictEqual(F.fromGrams(56.7, 'oz'), 2); assert.strictEqual(F.fromGrams(60, 'serving', 30), 2);
+  });
+  check('The label serving keeps its own unit (ml, fl oz, L, g) and its weight', () => {
+    const sv = x => { const p = F.parseProduct({ product_name: 'x', serving_size: x, nutriments: { 'energy-kcal_100g': 100 } }); return [p.servingAmt, p.servingUnit, p.servingG]; };
+    assert.deepStrictEqual(sv('330 ml'), [330, 'ml', 330]); assert.deepStrictEqual(sv('1 bar (45g)'), [45, 'g', 45]);
+    assert.deepStrictEqual(sv('0.5 L'), [0.5, 'L', 500]); assert.deepStrictEqual(sv('12 fl oz'), [12, 'fl oz', 354.88]);
+    assert.deepStrictEqual(sv('1 cup'), [null, null, null]);
+    assert.strictEqual(F.toGrams(2, 'kg'), 2000); assert.strictEqual(F.toGrams(1, 'L'), 1000); assert.strictEqual(F.toGrams(1, 'lb'), 453.59);
+    const d = F.toFood({ name: 'Tea', brand: '', code: '1234', servingG: 330, servingAmt: 330, servingUnit: 'ml' }, { name: 'Tea', kcal: 40, p: 0, f: 0, c: 10 }).doc;
+    assert.deepStrictEqual(d.sv, { amt: 330, unit: 'ml' });
   });
   check('The saved food keeps two decimals so small servings do not drift', () => {
     const v = F.per100({ kcal: 180, p: 20, f: 9, c: 22 }, 'serv', 60), f = F.toFood({ name: 'Pastry', brand: '', code: '', servingG: 60 }, { name: 'Pastry', ...v }).doc;
