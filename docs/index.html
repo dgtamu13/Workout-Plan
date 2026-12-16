@@ -679,8 +679,8 @@ body.resting .main { padding-bottom:120px; }
 const START = new Date(2026, 11, 1); // Day 1 (PUSH A): Tue Dec 1, 2026 (restart for the 4-day schedule and RCFA prep)
 // Extra rest days taken since Day 1 (sorted). Each one is a REST day and pushes the rest of the program one day later.
 const REST_DAYS = [];
-// Training days (0 = Sunday … 6 = Saturday). The six sessions rotate over these days in order, and a session you miss rolls forward
-// to your next training day instead of being lost. null = the original fixed 7-day cycle (six sessions, then a rest day).
+// Training days (0 = Sunday … 6 = Saturday). The six sessions are assigned to these days in order, fixed by the calendar: a session you
+// miss is not moved (change a day with the Session picker). null = the original fixed 7-day cycle (six sessions, then a rest day).
 // The app's Training days setting (config/schedule) overrides this default.
 const TRAINING_DAYS = [1, 2, 4, 5, 6]; // Mon, Tue, Thu, Fri, Sat: Wed and Sun are the rest days (five sessions a week while the running base builds)
 let trainDays = TRAINING_DAYS, NOW = null; // NOW: tests pin "today"
@@ -844,18 +844,14 @@ const dayIndex = k => Math.round((fromKey(k) - START) / 86400000) - REST_DAYS.fi
 // The calendar date of program day i (inverse of dayIndex), skipping the extra rest days.
 function dateOfDay(i) { let k = addDays(keyOf(START), i); for (const r of REST_DAYS) if (r <= k) k = addDays(k, 1); return k; }
 // status: 'not-started' | 'active' | 'complete'. Outside the program, session is null and phase falls back to the nearest one.
-// Training-days schedule: the session due on a training day follows the last lifting session you completed since Day 1; days ahead
-// assume one session per training day from today on. Cached until the next render (resetCal).
-let _done = null;
+// Training-days schedule: fixed by the calendar. The six sessions are assigned to the training days in order, counted from Day 1, so a
+// day's session never changes because of what you did or skipped earlier. A missed session is simply missed; change a day by hand with
+// the Session picker. Memoized per day.
+const _rot = {};
 function rotation(k) {
-  const start = keyOf(START);
-  _done ||= Object.values(workouts).filter(w => w.type === 'lift' && !w.skipped && w.date >= start && SESSIONS.includes(w.session) && hasData(w)).sort((a, b) => a.date < b.date ? -1 : 1);
-  let last = null; for (const w of _done) { if (w.date < k) last = w; else break; }
-  let i = last ? SESSIONS.indexOf(last.session) + 1 : 0;
-  const today = todayK();
-  const todayUsed = _done.some(w => w.date === today) || !!workouts[`${today}_lift`]?.skipped; // done or skipped today: today no longer holds a pending session
-  if (k > today) for (let d = todayUsed ? addDays(today, 1) : today; d < k; d = addDays(d, 1)) if (trainDays.includes(fromKey(d).getDay())) i++;
-  return SESSIONS[i % SESSIONS.length];
+  const key = trainDays + '|' + k; if (_rot[key]) return _rot[key];
+  let n = 0; for (let d = keyOf(START); d < k; d = addDays(d, 1)) if (trainDays.includes(fromKey(d).getDay()) && !REST_DAYS.includes(d)) n++;
+  return _rot[key] = SESSIONS[n % SESSIONS.length];
 }
 const isTrainingDay = k => !trainDays || trainDays.includes(fromKey(k).getDay());
 function programInfo(k) {
@@ -1162,7 +1158,7 @@ function fatigueAdjust(k) { const r = readiness(k); return r && r.low ? LOW_READ
 const MACH_LS = 'derek-tc-machines-v1';
 let machineReg = MachineLib.normalize(lsGet(MACH_LS, null));
 let _cal = {}, _calIdx = null, _normal = {}, _bestIdx = null;
-const resetCal = () => { _cal = {}; _calIdx = null; _normal = {}; _done = null; _bestIdx = null; };
+const resetCal = () => { _cal = {}; _calIdx = null; _normal = {}; _bestIdx = null; };
 const exMachine = (name, e) => MachineLib.resolve(machineReg, name, e && e.machine);
 const machineName = id => (id && machineReg.machines[id] && machineReg.machines[id].name) || '';
 const r2 = x => Math.round(x * 100) / 100;
@@ -3146,7 +3142,7 @@ main.addEventListener('click', e => {
 // Training days: which weekdays the six sessions rotate over (synced as config/schedule).
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function scheduleCard() {
-  return `<div class="card" id="schedCard"><h3>Training days</h3><div class="note">The six sessions rotate over these days in order. A session you miss moves to your next training day instead of being lost; other days are rest days.</div>
+  return `<div class="card" id="schedCard"><h3>Training days</h3><div class="note">The six sessions are assigned to these days in order and stay on their dates: a session you miss is not moved. Change any day with its Session picker. Other days are rest days.</div>
     <div class="sched-days">${DOW.map((d, i) => `<label class="sched-day"><input type="checkbox" value="${i}" ${trainDays && trainDays.includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
     <div class="submit-row"><button class="primary" data-act="sched-save">Save training days</button><span class="note" id="schedMsg"></span></div></div>`;
 }
@@ -3686,7 +3682,7 @@ function programRows() {
   const p = PROGRAM, rest = r => (typeof r === 'number' ? [r, r] : [r.low, r.high]);
   add({ Area:'Meta', Name:'start date (Day 1, PUSH A)', 'Cue / Target':keyOf(START) }); add({ Area:'Meta', Name:'rest days inserted (everything after shifts a day later)', 'Cue / Target':REST_DAYS.join(', ') }); add({ Area:'Meta', Name:'weeks', 'Cue / Target':`${PROGRAM_WEEKS} program weeks of 7 training days from Day 1 (the inserted rest days do not count); the last day is ${programEnd()}` });
   const nextSessions = []; for (let d = todayKey(), n = 0; n < 60 && nextSessions.length < 8; d = addDays(d, 1), n++) { const i = programInfo(d); if (i.status === 'active' && i.session !== 'REST') nextSessions.push(`${d} ${i.session}`); }
-  add({ Area:'Meta', Name:'training days', 'Cue / Target':trainDays ? `${trainDays.map(i => DOW[i]).join(', ')}: the six sessions rotate over these days and a missed session rolls forward to the next one` : 'fixed 7-day cycle (six sessions, then a rest day)' });
+  add({ Area:'Meta', Name:'training days', 'Cue / Target':trainDays ? `${trainDays.map(i => DOW[i]).join(', ')}: the six sessions are assigned to these days in order and stay on their dates (a missed session is not moved)` : 'fixed 7-day cycle (six sessions, then a rest day)' });
   add({ Area:'Meta', Name:'next sessions', 'Cue / Target':nextSessions.join(', ') });
   add({ Area:'Meta', Name:'week start dates', 'Cue / Target':Array.from({ length:PROGRAM_WEEKS }, (_, w) => `${w + 1}: ${dateOfDay(w * 7)}`).join(', ') });
   add({ Area:'Meta', Name:'published at', 'Cue / Target':stamp(nowIso()) }); add({ Area:'Meta', Name:'version', 'Cue / Target':p.version }); add({ Area:'Meta', Name:'source', 'Cue / Target':p.source });
