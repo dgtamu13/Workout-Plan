@@ -162,19 +162,22 @@
     drop('LEGS B', 'Front Squat');
     L['LEGS B'].exercises.push({ name: 'Standing Calf Raise', muscleGroup: ['Calves'], pattern: 'calf-raise', role: 'isolation', sets: 3, reps: { low: 12, high: 15 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'lower', cue: 'Pause 1 sec at the top and bottom' });
     Object.assign(L['PULL B'].exercises[find('PULL B', 'Barbell Bent-Over Row')], { name: 'Chest-Supported Row', pattern: 'horizontal-pull', reps: { low: 6, high: 8 }, cue: 'Chest on the pad: no low-back load right after deadlifts. Pull the elbows back, squeeze, 2 sec lowering' });
+    // Thicker lower abs and obliques: loaded, progressive work (8-12 reps, 1 rep from failure, add weight at the top of the range) on every
+    // session, with the weighted work spread so each area is trained hard on at least two separate days.
     p.core.circuits = {
       A: { sessions: ['PUSH A', 'PUSH B'], exercises: [
-        { name: 'Cable Crunch', sets: 3, target: '15 reps' },
+        { name: 'Cable Crunch', sets: 3, target: '10-12 reps' },
+        { name: 'DB Side Bend', sets: 3, target: '8-12/side' },
         { name: 'Serratus Punch (cable)', sets: 3, target: '15/side' },
-        { name: 'DB Side Bend', sets: 3, target: '12/side' },
       ] },
       B: { sessions: ['PULL A', 'PULL B'], exercises: [
-        { name: 'Cable Woodchop', sets: 3, target: '12/side' },
-        { name: 'Hanging Leg Raise', sets: 3, target: '12 reps' },
-        { name: 'Hanging Oblique Knee Raise', sets: 2, target: '10/side' },
+        { name: 'Weighted Hanging Leg Raise', sets: 4, target: '8-12 reps' },
+        { name: 'Cable Woodchop', sets: 3, target: '10/side' },
+        { name: 'Hanging Oblique Knee Raise', sets: 3, target: '10/side' },
       ] },
       C: { sessions: ['LEGS A', 'LEGS B'], exercises: [
-        { name: 'Landmine Rotation', sets: 3, target: '12/side' },
+        { name: 'Decline Reverse Crunch', sets: 3, target: '12 reps' },
+        { name: 'Landmine Rotation', sets: 4, target: '8/side' },
         { name: 'Ab Wheel', sets: 3, target: '10 reps' },
         { name: 'Banded Lateral Walk', sets: 2, target: '15/side' },
         { name: 'Hamstring and 90/90 Hip Stretch', sets: 2, target: '45 sec' },

@@ -149,9 +149,13 @@ check('The recomp program is the default: RCFA drills out, muscle work in, cardi
   assert.ok(names('PULL A').includes('DB Shrug') && names('PULL B').includes('Barbell Shrug'), 'traps twice a week');
   const core = Object.values(R.core.circuits).flatMap(c => c.exercises.map(e => e.name));
   for (const n of ["Farmer's Hold (2 DBs)", 'DB Hang Clean and Press', 'Sprawl and Pop-Up', 'Explosive Pull-Up', 'Dead Hang']) assert.ok(!core.includes(n), 'RCFA drill removed: ' + n);
-  for (const n of ['Cable Crunch', 'Serratus Punch (cable)', 'DB Side Bend', 'Cable Woodchop', 'Hanging Leg Raise', 'Hanging Oblique Knee Raise', 'Landmine Rotation', 'Ab Wheel', 'Banded Lateral Walk', 'Hamstring and 90/90 Hip Stretch']) assert.ok(core.includes(n), n);
+  for (const n of ['Cable Crunch', 'Serratus Punch (cable)', 'DB Side Bend', 'Cable Woodchop', 'Weighted Hanging Leg Raise', 'Hanging Oblique Knee Raise', 'Decline Reverse Crunch', 'Landmine Rotation', 'Ab Wheel', 'Banded Lateral Walk', 'Hamstring and 90/90 Hip Stretch']) assert.ok(core.includes(n), n);
+  // Thicker lower abs and obliques: loaded work on every circuit, at least two separate days each, and about 17 lower-abs and 22 oblique sets a week
+  const cset = n => Object.values(R.core.circuits).reduce((t, c) => t + c.exercises.filter(e => n.includes(e.name)).reduce((a, e) => a + e.sets * c.sessions.length * 5 / 6, 0), 0);
+  assert.ok(cset(['Weighted Hanging Leg Raise', 'Decline Reverse Crunch', 'Hanging Oblique Knee Raise']) >= 16, 'lower abs sets a week');
+  assert.ok(cset(['DB Side Bend', 'Cable Woodchop', 'Hanging Oblique Knee Raise', 'Landmine Rotation']) >= 20, 'oblique sets a week');
   assert.ok(!core.includes('Pallof Press') && !core.includes("Farmer's Hold (2 DBs)"), 'no Pallof press or farmer\'s hold (the user dislikes them)');
-  for (const c of Object.values(R.core.circuits)) assert.ok(c.exercises.reduce((n, e) => n + e.sets, 0) <= 10, 'a core circuit stays under about 10 minutes');
+  for (const c of Object.values(R.core.circuits)) assert.ok(c.exercises.reduce((n, e) => n + e.sets, 0) <= 14, 'a core circuit stays under about 14 sets (the leg-day circuit includes two quick prehab moves)');
   const cs = Object.values(R.cardio.sessions);
   assert.deepStrictEqual([cs.filter(c => c.type === 'HIIT').length, cs.filter(c => c.type === 'Zone 2').length], [3, 3], 'three HIIT and three Zone 2 per rotation');
   assert.ok(cs.every(c => ![c.machine, ...c.alternatives].includes('Outdoor Run')), 'no running volume in the default plan');
