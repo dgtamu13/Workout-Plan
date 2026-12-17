@@ -676,7 +676,7 @@ body.resting .main { padding-bottom:120px; }
 <script src="food-lookup.js"></script>
 <script>
 // ═══ Program ════════════════════════════════════════════════════════
-const START = new Date(2026, 11, 1); // Day 1 (PUSH A): Tue Dec 1, 2026 (restart for the 4-day schedule and RCFA prep)
+const START = new Date(2026, 11, 1); // Day 1 (PUSH A): Tue Dec 1, 2026 (restart for the training-days schedule)
 // Extra rest days taken since Day 1 (sorted). Each one is a REST day and pushes the rest of the program one day later.
 const REST_DAYS = [];
 // Training days (0 = Sunday … 6 = Saturday). The six sessions are assigned to these days in order, fixed by the calendar: a session you
@@ -2544,7 +2544,7 @@ const fatOf = e => num(e.weight) > 0 && num(e.bf) > 0 ? e.weight * e.bf / 100 : 
 
 // Goal: lean recomposition. Lose about 0.4 to 1 lb a week (0.75 target) while keeping or adding muscle, so most of what comes off is fat.
 // Negative = losing. Calories are changed by the weekly plan (up to 150 kcal, one change a week), never by this advice alone.
-const RATE_BAND = [-1.0, -0.4], RATE_TARGET = -0.75, FAST_LOSS = -1.2;
+const RATE_BAND = [-1.25, -0.75], RATE_TARGET = -1.0, FAST_LOSS = -1.5; // the higher end of fat loss the user chose; protein 225-230 g protects muscle
 function bodyCoach(k) {
   const list = bodyEntries().filter(e => e.date <= k);
   const t = slope(list, k, 21, 'weight', 4, 7);
@@ -3113,8 +3113,8 @@ function rcfaCard() {
     return `<div class="bm-row"><div class="bm-name">${esc(t.name)}${t.goal == null ? '' : met ? ' <span class="dp up">Met</span>' : s ? ' <span class="dp build">Gap</span>' : ''}<div class="last">${esc(t.hint)}</div></div>
       <div class="bm-nums"><span>Latest <b>${s ? esc(benchVal(t, s.latest.value)) : '—'}</b>${s && s.latest.split ? ` (${fmtSecs(s.latest.split)} at 2 mi)` : ''}</span><span>Best <b>${s ? esc(benchVal(t, s.best.value)) : '—'}</b></span><span>Standard <b>${t.goal == null ? '—' : esc(benchVal(t, t.goal))}</b>${t.est ? ' est.' : ''}</span></div></div>`; }).join('');
   const recent = Object.entries(benchLog).sort((a, b) => b[1].date.localeCompare(a[1].date)).slice(0, 5);
-  return `<div class="card rcfa" id="rcfaCard"><h3>Ranger test (RCFA) readiness</h3>
-    <div class="note">Stage ${st.n} of 5 · <b>${esc(st.name)}</b>. Next gate: ${esc(st.next)}.${testWeek ? ' <b>Test week:</b> log your benchmarks this week.' : ` Test weeks: ${RCFA_TEST_WEEKS.join(', ')}.`}</div>
+  return `<div class="card rcfa" id="rcfaCard"><h3>Ranger test (RCFA) readiness <small>optional</small></h3>
+    <div class="note">Stage ${st.n} of 5 · <b>${esc(st.name)}</b>. Next gate: ${esc(st.next)}.${testWeek ? ' Test week, if you want to test.' : ` Suggested test weeks: ${RCFA_TEST_WEEKS.join(', ')}.`} The plan is built for recomposition; testing is up to you.</div>
     <div class="bm-list">${rows}</div>
     <div class="grid-form bm-form"><label><span class="field-label">Test</span><select id="bmTest">${RCFA_TESTS.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label>
       <label><span class="field-label">Result (mm:ss, reps or min)</span><input id="bmVal" type="text" inputmode="decimal" placeholder="e.g. 34:30 or 4"></label>

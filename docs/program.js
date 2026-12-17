@@ -88,7 +88,7 @@
     } },
   };
 
-  // Built-in v2, the default: v1 adapted for Ranger Combat Fitness Assessment (RCFA) prep on about four training days a week.
+  // Built-in v2 (kept for reference and tests): v1 adapted for Ranger Combat Fitness Assessment (RCFA) prep on about four training days a week.
   // Strict chin-ups on both pull days, runs on push and pull days (bike on leg days, easier on the IT band), short core circuits
   // that train the test's carry, sandbag, rush and grip tasks without walking space or sandbags (dumbbell holds and cleans, sprawls in place, pull-ups in place of the wall) plus hip and hamstring prehab, and a few duplicate accessories dropped
   // so a session (lift, short circuit, run) fits about 75 minutes. v1 stays as BUILTIN for reference and tests.
@@ -138,6 +138,49 @@
     return p;
   })();
 
+
+  // Built-in v3, the default: recomposition first (build lean mass while losing fat); the RCFA is optional. Same lifts as v2, but the
+  // RCFA drills (holds, cleans, sprawls, explosive pull-ups, dead hangs) leave the core circuits for ab, oblique and serratus work,
+  // shoulder width and calves get more volume, and cardio is balanced: three short HIIT sessions on the bike or rower and three
+  // Zone 2 incline walks or rides per six-session rotation, kept away from running volume that would eat into leg recovery.
+  const RECOMP = (() => {
+    const p = JSON.parse(JSON.stringify(RCFA)), L = p.sessions, find = (s, n) => L[s].exercises.findIndex(e => e.name === n);
+    p.version = 3;
+    L['PULL A'].exercises[find('PULL A', 'Strict Chin-Up')].cue = 'Palms toward you, dead hang to chin over the bar, no kip. Log 0 lb (bodyweight); stop 2 reps short of failure';
+    L['LEGS B'].exercises[find('LEGS B', 'Single-Leg RDL')].cue = 'DB in the opposite hand; hips square, slow lowering. Hamstrings and glutes without loading the low back';
+    L['PUSH B'].exercises.push({ name: 'Cable Lateral Raise', muscleGroup: ['Shoulders'], pattern: 'lateral-raise', role: 'isolation', sets: 3, reps: { low: 12, high: 15 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'upper', cue: 'Lead with the elbow, stop at shoulder height; side delts are most of looking wider' });
+    L['PULL B'].exercises.push({ name: 'Cable Rear Delt Fly', muscleGroup: ['Shoulders'], pattern: 'rear-delt', role: 'isolation', sets: 3, reps: { low: 15, high: 20 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'upper', cue: 'Single arm at head height, wide arc, no swinging' });
+    L['LEGS B'].exercises.push({ name: 'Seated Calf Raise', muscleGroup: ['Calves'], pattern: 'calf-raise', role: 'isolation', sets: 3, reps: { low: 15, high: 20 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'lower', cue: 'Full stretch at the bottom, 1 sec pause at the top' });
+    p.core.circuits = {
+      A: { sessions: ['PUSH A', 'PUSH B'], exercises: [
+        { name: 'Cable Crunch', sets: 3, target: '15 reps' },
+        { name: 'Serratus Punch (cable)', sets: 3, target: '15/side' },
+        { name: 'Side Plank w/ Hip Dip', sets: 2, target: '10/side' },
+      ] },
+      B: { sessions: ['PULL A', 'PULL B'], exercises: [
+        { name: 'Cable Woodchop', sets: 3, target: '12/side' },
+        { name: 'Hanging Leg Raise', sets: 3, target: '12 reps' },
+        { name: 'Pallof Press', sets: 2, target: '12 reps' },
+      ] },
+      C: { sessions: ['LEGS A', 'LEGS B'], exercises: [
+        { name: 'Landmine Rotation', sets: 3, target: '12/side' },
+        { name: 'Ab Wheel', sets: 3, target: '10 reps' },
+        { name: 'Banded Lateral Walk', sets: 2, target: '15/side' },
+        { name: 'Hamstring and 90/90 Hip Stretch', sets: 2, target: '45 sec' },
+      ] },
+    };
+    const z2 = (machine, alternatives, durationMin) => ({ type: 'Zone 2', machine, alternatives, durationMin, hrLow: 136, hrHigh: 148 });
+    const hiit = (machine, alternatives, rounds, workSec, restSec) => ({ type: 'HIIT', machine, alternatives, rounds, workSec, restSec, targetAvgWatts: null });
+    p.cardio.sessions = {
+      'PUSH A': hiit('Stationary Bike', ['Rower', 'Stair Master', 'Treadmill'], 10, 30, 30),
+      'PULL A': z2('Treadmill', ['Stationary Bike', 'Stair Master', 'Rower'], 30),
+      'LEGS A': z2('Stationary Bike', ['Treadmill', 'Rower'], 20),
+      'PUSH B': hiit('Rower', ['Stationary Bike', 'Stair Master', 'Treadmill'], 8, 40, 20),
+      'PULL B': hiit('Stationary Bike', ['Stair Master', 'Treadmill'], 8, 20, 40),
+      'LEGS B': z2('Treadmill', ['Stationary Bike', 'Stair Master'], 25),
+    };
+    return p;
+  })();
   // ── Validation ─────────────────────────────────────────────────────
   const SESSIONS = ['PUSH A', 'PULL A', 'LEGS A', 'PUSH B', 'PULL B', 'LEGS B'];
   const SOURCES = ['built-in', 'agent', 'manual'];
@@ -280,5 +323,5 @@
   // Label stored on workouts and drafts so records say which program built them: "b1" built-in v1, "a3" agent v3, "m2" manual v2.
   const tag = doc => `${doc.source[0]}${doc.version}`;
 
-  return { BUILTIN, RCFA, DEFAULT: RCFA, SESSIONS, validate, build, tag, liftTables, bySession, fmtRest };
+  return { BUILTIN, RCFA, RECOMP, DEFAULT: RECOMP, SESSIONS, validate, build, tag, liftTables, bySession, fmtRest };
 });

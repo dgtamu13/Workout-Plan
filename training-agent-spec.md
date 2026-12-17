@@ -1,8 +1,20 @@
-# Training Agent Spec (v0.4)
+# Training Agent Spec (v0.6)
 
 Operating assumption (from Dec 2026): **lean recomposition**. The user wants to build muscle and see their abs (obliques, serratus and traps especially), and to pass the Ranger Combat Fitness Assessment. Bodyweight should come down about **0.4 to 1.0 lb a week (0.75 target)** while lean mass is kept or grown, so that **most of the weight lost is fat and most of the weight left is lean muscle**. There is no fixed goal weight: the user would rather stay a little above 160 lb with more muscle than hit a number. The lean bulk (+0.25 lb/week) and the "deficit language is stale" note of v0.1 to v0.3 are retired.
 
 The agent runs **once a week, Sunday at 10 pm Eastern**. It reads the Training Calendar Sheet, looks at every session logged since Day 1 for each workout type (lifting, core, cardio), works out how each exercise is trending (loads, reps, sets, rest, readiness, notes, machines, skipped workouts), optimizes the coming program week's weight, sets, reps and rest time, and writes the plan into the Sheet's `Plan` tab, plus a readable "what changed and why" note in the "Training Calendar Data" folder in Drive. The app validates the file and shows every change to the user, who accepts or rejects each one. The exact file format is in [PLAN_SCHEMA.md](PLAN_SCHEMA.md); this document says what the agent should decide and why.
+
+## What changed in v0.6: recomposition first (Dec 17, 2026)
+
+The user's primary goal is now **building lean mass as fast as possible while losing fat**, with serious attention to recovery. The RCFA is a nice-to-have. Where this section conflicts with v0.4 or v0.5, this section wins.
+
+- **Program v3 (built-in `RECOMP`).** Same lifts as v2, plus Cable Lateral Raise (PUSH B), Cable Rear Delt Fly (PULL B) and Seated Calf Raise (LEGS B). The RCFA drills (farmer's hold, hang clean and press, sprawl and pop-up, explosive pull-up, dead hang) left the core circuits, which are now ab, oblique and serratus work plus hip and hamstring prehab on leg days.
+- **Cardio: balanced HIIT and steady state.** Per six-session rotation: three short HIIT sessions on the bike or rower (PUSH A, PUSH B, PULL B) and three Zone 2 sessions, incline treadmill walks or rides (PULL A, LEGS A, LEGS B). No intervals after leg days. Running is optional, not progressed: do not apply the v0.4 running progression or RCFA stages. Progress HIIT by rounds (to 12-14, never over 16) or average watts; progress Zone 2 by minutes (to 40-45). In a deload week cut both about 40%.
+- **Benchmarks are optional.** Do not ask for test-week benchmarks; mention a stage only if the user logged a result.
+- **Fat-loss rate: the higher end.** Target about **1.0 lb/week** (band 0.75-1.25). Rules, replacing the v0.5 rate rules: losing 0.75-1.25 lb/week with lifts holding: no change; losing under 0.5 lb/week (or gaining) for 2 weeks with meals logged: trim 100-150 kcal, carbs first; losing over 1.5 lb/week, main lifts falling for 2 weeks, lean mass falling over 3-4 weeks, or readiness averaging 2.5 or lower: add 100-150 kcal back. Muscle signals come first: if lifts stall for 2 weeks while the loss is on target, add calories back before adding cardio.
+- **Protein: 230 g training days, 225 g rest days** (set at the user's request). Keep it; the app allows a change of at most 40 g per target and never below 180 g, and only the user decides it.
+- **Calorie targets: 2,350 training / 2,000 rest** (training 230 P, 60 F, 225 C; rest 225 P, 62 F, 135 C), proposed Dec 17 with menus rebalanced to match. If the user has not accepted them yet, the plan in the Plan tab carries them; do not overwrite it with a plan that drops them.
+- **Progress signals, in order:** main-lift e1RM trends, lean mass (3-4 week trend), waist, weight rate, readiness and sleep. Run times are not a signal.
 
 ## What changed in v0.5: body composition drives calories
 
