@@ -22,7 +22,7 @@
   const MACRO = { kcal: ['calories', 'kcal'], p: ['protein', 'g'], f: ['fat', 'g'], c: ['carbs', 'g'] };
   // Hard limits. A file outside them is rejected before it is shown.
   // lockoutDays 5: one calorie change a week (the weekly plan is accepted a day or two after it is written, so a literal 7 would block most weeks).
-  const LIMITS = { hiitRounds: 16, zone2Minutes: 60, kcalStep: 150, lockoutDays: 5, hiitSessions: 4, stallSessions: 3, zone2Hr: [136, 148],
+  const LIMITS = { hiitRounds: 16, zone2Minutes: 60, kcalStep: 150, proteinStep: 40, proteinMin: 180, lockoutDays: 5, hiitSessions: 4, stallSessions: 3, zone2Hr: [136, 148],
     autoSets: 1, autoReps: 2, autoRestSec: 30 }; // auto*: the largest sets / rep-range / rest change that may start accepted
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const NO_MACHINE_RE = /ellipt\w*|ski\s?erg|air bike|assault(?: bike)?|fan bike/i; // never used: the elliptical (disliked), the SkiErg and fan-wheel bike (not at the gym)
@@ -172,7 +172,8 @@
       }
     }
 
-    // meals: targets and menus. Protein stays fixed and each calorie target moves by at most 150 kcal.
+    // meals: targets and menus. Each calorie target moves by at most 150 kcal; protein by at most 40 g and never under 180 g
+    // (always approval items, like every target change).
     if (raw.meals !== undefined) {
       const mp = raw.meals, res = {};
       if (!isObj(mp)) err('meals', 'must be an object');
@@ -193,7 +194,8 @@
                 if (t[k] === undefined) continue;
                 const max = k === 'kcal' ? 6000 : 600, min = k === 'kcal' ? 500 : 0;
                 if (!isNum(t[k]) || t[k] < min || t[k] > max) { err(`${p}.${k}`, `must be a number from ${min} to ${max}`); continue; }
-                if (k === 'p' && isNum(now.p) && t.p !== now.p) { err(`${p}.p`, `protein must not change (it is ${now.p} g; the file has ${t.p} g)`); continue; }
+                if (k === 'p' && t.p < LIMITS.proteinMin) { err(`${p}.p`, `protein must stay at ${LIMITS.proteinMin} g or more (the file has ${t.p} g)`); continue; }
+                if (k === 'p' && isNum(now.p) && Math.abs(t.p - now.p) > LIMITS.proteinStep) { err(`${p}.p`, `a protein change is limited to ${LIMITS.proteinStep} g per target (${now.p} to ${t.p} is ${Math.abs(t.p - now.p)})`); continue; }
                 if (k === 'kcal' && isNum(now.kcal) && Math.abs(t.kcal - now.kcal) > LIMITS.kcalStep) { err(`${p}.kcal`, `a calorie change is limited to ${LIMITS.kcalStep} kcal per target (${now.kcal} to ${t.kcal} is ${Math.abs(t.kcal - now.kcal)})`); continue; }
                 if (k === 'kcal' && isNum(now.kcal) && t.kcal !== now.kcal && locked) { err(`${p}.kcal`, `calories were last changed on ${dayStr(lastChange)}; the ${LIMITS.lockoutDays}-day lockout between calorie changes runs until ${dayStr(lastChange + LIMITS.lockoutDays * 864e5)}. Keep kcal at ${now.kcal} until then (carbs, fat and menu changes are still allowed)`); continue; }
                 res.targets[day][k] = t[k];

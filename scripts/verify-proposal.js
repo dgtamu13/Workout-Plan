@@ -99,7 +99,8 @@ rejects('Zone 2 longer than 60 minutes', f => { f.cardio[1].durationMin = 61; },
 rejects('a Zone 2 heart rate outside 136–148', f => { f.cardio[1].hrHigh = 155; }, /136–148/);
 rejects('HIIT on a legs day', f => { Object.assign(f.cardio[0], { session: 'LEGS B' }); }, /only push and pull sessions can switch|push and pull days only/);
 rejects('a cardio date outside the week', f => { f.cardio[0].date = '2026-11-20'; }, /must fall in the week starting 2026-11-07/);
-rejects('a protein change', f => { f.meals.targets.training.p = 205; }, /protein must not change \(it is 200 g/);
+rejects('a protein change over 40 g', f => { f.meals.targets.training.p = 245; }, /protein change is limited to 40 g per target \(200 to 245/);
+rejects('protein under 180 g', f => { f.meals.targets.training.p = 175; }, /protein must stay at 180 g or more/);
 rejects('a calorie change of 151', f => { f.meals.targets.training.kcal = 2651; }, /limited to 150 kcal.*151/);
 check('A calorie change of exactly 150 (up or down) is allowed, on either target', () => {
   const up = review(mut(f => { f.meals.targets.training.kcal = 2650; })); assert.ok(up.ok, up.errors.join());
@@ -301,9 +302,9 @@ check('PLAN_SCHEMA.md has a full example identical to the shipped example file, 
 });
 check('The limits table in PLAN_SCHEMA.md matches the limits in the code', () => {
   const md = fs.readFileSync(path.join(root, 'PLAN_SCHEMA.md'), 'utf8');
-  assert.deepStrictEqual(P.LIMITS, { hiitRounds: 16, zone2Minutes: 60, kcalStep: 150, lockoutDays: 5, hiitSessions: 4, stallSessions: 3, zone2Hr: [136, 148], autoSets: 1, autoReps: 2, autoRestSec: 30 });
+  assert.deepStrictEqual(P.LIMITS, { hiitRounds: 16, zone2Minutes: 60, kcalStep: 150, proteinStep: 40, proteinMin: 180, lockoutDays: 5, hiitSessions: 4, stallSessions: 3, zone2Hr: [136, 148], autoSets: 1, autoReps: 2, autoRestSec: 30 });
   assert.ok(/more than 1 set, a rep-range end by more than 2, or rest by more than 30 sec/.test(md));
-  assert.ok(/At most 16/.test(md) && /At most 60 minutes/.test(md) && /at most 150 kcal/.test(md) && /5 days/.test(md) && /136–148/.test(md));
+  assert.ok(/At most 16/.test(md) && /At most 60 minutes/.test(md) && /at most 150 kcal/.test(md) && /at most 40 g/.test(md) && /never below 180 g/.test(md) && /5 days/.test(md) && /136–148/.test(md));
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

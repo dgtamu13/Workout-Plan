@@ -116,7 +116,7 @@ check('Muscle groups match the old derived ones for every planned exercise', () 
 console.log('Built-in v2: RCFA prep');
 check('RCFA program validates and adds chin-ups, runs, test skills and prehab', () => {
   const R = ProgramLib.RCFA, names = s => R.sessions[s].exercises.map(e => e.name);
-  assert.deepStrictEqual(ProgramLib.validate(R), []); assert.strictEqual(R.version, 2); assert.strictEqual(R.source, 'built-in'); assert.strictEqual(ProgramLib.DEFAULT, R);
+  assert.deepStrictEqual(ProgramLib.validate(R), []); assert.strictEqual(R.version, 2); assert.strictEqual(R.source, 'built-in');
   assert.strictEqual(names('PULL A')[0], 'Strict Chin-Up'); assert.ok(names('PULL B').includes('Weighted Chin-Ups') && !names('PULL B').includes('Weighted Pull-Ups'));
   assert.ok(!names('PUSH A').includes('Face Pulls') && names('PULL A').includes('Face Pulls'), 'face pulls kept once');
   assert.ok(!names('LEGS B').includes('Deficit RDL') && names('LEGS B').includes('Single-Leg RDL'));
@@ -134,24 +134,49 @@ check('RCFA program validates and adds chin-ups, runs, test skills and prehab', 
   for (const c of Object.values(R.core.circuits)) assert.ok(c.exercises.reduce((n, e) => n + e.sets, 0) <= 12, 'a core circuit stays about 10 to 12 minutes');
   assert.deepStrictEqual(ProgramLib.BUILTIN.version, 1, 'v1 is unchanged');
 });
-check('A stored built-in program that was never changed upgrades to v2 (any older built-in version, keeping pull-forward deloads); manual and agent programs do not', () => {
+console.log('Built-in v3: recomposition first');
+check('The recomp program is the default: RCFA drills out, muscle work in, cardio split between HIIT and Zone 2', () => {
+  const R = ProgramLib.RECOMP, names = s => R.sessions[s].exercises.map(e => e.name);
+  assert.deepStrictEqual(ProgramLib.validate(R), []); assert.strictEqual(R.version, 3); assert.strictEqual(R.source, 'built-in'); assert.strictEqual(ProgramLib.DEFAULT, R);
+  assert.ok(names('PUSH B').includes('Cable Lateral Raise') && names('PULL B').includes('Cable Rear Delt Fly') && names('LEGS B').includes('Seated Calf Raise'), 'shoulder width and calves get more volume');
+  assert.ok(names('PUSH B').includes('Incline DB Press') && !names('PUSH B').includes('DB Shoulder Press'), 'upper chest in place of a second overhead press');
+  assert.ok(names('PULL A').includes('Cable Lateral Raise') && !names('PULL A').includes('Single-Arm DB Row'), 'side delts in place of a third row');
+  assert.ok(names('LEGS B').includes('Standing Calf Raise') && !names('LEGS B').includes('Front Squat') && names('LEGS A').includes('Walking Lunges'), 'calves in place of a second heavy squat; lunges stay');
+  assert.ok(names('PULL B').includes('Chest-Supported Row') && !names('PULL B').includes('Barbell Bent-Over Row'), 'no barbell row the day after deadlifts');
+  // Weekly hard sets (a session comes round every 6 training days, 5 of 6 per week): the muscles the user wants stay in the useful range
+  const wk = {}; for (const s of ProgramLib.SESSIONS) for (const e of R.sessions[s].exercises) [].concat(e.muscleGroup).forEach((m, i) => { wk[m] = (wk[m] || 0) + e.sets * (i ? 0.5 : 1) * 5 / 6; });
+  for (const [m, lo] of [['Chest', 12], ['Shoulders', 16], ['Quads', 11], ['Hamstrings', 10], ['Calves', 8], ['Biceps', 9], ['Triceps', 9], ['Back', 18]]) assert.ok(wk[m] >= lo, `${m} has ${wk[m].toFixed(1)} sets a week`);
+  assert.ok(names('PULL A').includes('DB Shrug') && names('PULL B').includes('Barbell Shrug'), 'traps twice a week');
+  const core = Object.values(R.core.circuits).flatMap(c => c.exercises.map(e => e.name));
+  for (const n of ["Farmer's Hold (2 DBs)", 'DB Hang Clean and Press', 'Sprawl and Pop-Up', 'Explosive Pull-Up', 'Dead Hang']) assert.ok(!core.includes(n), 'RCFA drill removed: ' + n);
+  for (const n of ['Cable Crunch', 'Serratus Punch (cable)', 'DB Side Bend', 'Cable Woodchop', 'Hanging Leg Raise', 'Hanging Oblique Knee Raise', 'Landmine Rotation', 'Ab Wheel', 'Banded Lateral Walk', 'Hamstring and 90/90 Hip Stretch']) assert.ok(core.includes(n), n);
+  assert.ok(!core.includes('Pallof Press') && !core.includes("Farmer's Hold (2 DBs)"), 'no Pallof press or farmer\'s hold (the user dislikes them)');
+  for (const c of Object.values(R.core.circuits)) assert.ok(c.exercises.reduce((n, e) => n + e.sets, 0) <= 10, 'a core circuit stays under about 10 minutes');
+  const cs = Object.values(R.cardio.sessions);
+  assert.deepStrictEqual([cs.filter(c => c.type === 'HIIT').length, cs.filter(c => c.type === 'Zone 2').length], [3, 3], 'three HIIT and three Zone 2 per rotation');
+  assert.ok(cs.every(c => ![c.machine, ...c.alternatives].includes('Outdoor Run')), 'no running volume in the default plan');
+  assert.ok(['LEGS A', 'LEGS B'].every(s => R.cardio.sessions[s].type === 'Zone 2'), 'no intervals after leg days');
+  assert.ok(cs.every(c => c.type !== 'HIIT' || (c.rounds <= 16)), 'HIIT inside the plan limits');
+});
+check('A stored built-in program that was never changed upgrades to v3 (any older built-in version, keeping pull-forward deloads); manual and agent programs do not', () => {
   const c3 = { console, Math, Date, JSON, Object, Array, Set, Map, Number, String, RegExp, localStorage: ctx.localStorage, location: { hash: '' }, ProgramLib, MachineLib: require('../docs/machines.js') };
   vm.createContext(c3); vm.runInContext(`const addDays = (k, n) => { const d = fromKey(k); d.setDate(d.getDate() + n); return keyOf(d); }; const daysBetween = (a, b) => 0;\n${code}`, c3);
   const up = d => JSON.parse(JSON.stringify(c3.upgradeProgram(d)));
   const v1 = JSON.parse(JSON.stringify(ProgramLib.BUILTIN));
-  const a = up(v1); assert.strictEqual(a.version, 2); assert.strictEqual(a.sessions['PULL A'].exercises[0].name, 'Strict Chin-Up');
+  const a = up(v1); assert.strictEqual(a.version, 3); assert.strictEqual(a.sessions['PULL A'].exercises[0].name, 'Strict Chin-Up');
   const reordered = JSON.parse(JSON.stringify({ cardio: v1.cardio, core: v1.core, sessions: v1.sessions, source: 'built-in', version: 3, deloadWeeks: ['2027-01-05'] }));
   const b = up(reordered); assert.strictEqual(b.version, 4); assert.deepStrictEqual(b.deloadWeeks, ['2027-01-05'], 'key order does not matter; pull-forwards kept');
   // The real case: a program stored from an earlier built-in release, before movement patterns existed.
   const old = JSON.parse(JSON.stringify(v1)); Object.values(old.sessions).forEach(s => s.exercises.forEach(e => delete e.pattern)); old.sessions['LEGS A'].exercises[1].cue = 'an older cue';
-  assert.strictEqual(up(old).version, 2); assert.strictEqual(up(old).sessions['PULL B'].exercises[2].name, 'Weighted Chin-Ups');
-  assert.strictEqual(up(JSON.parse(JSON.stringify(ProgramLib.DEFAULT))).version, 2, 'already the current built-in: left alone');
+  assert.strictEqual(up(old).version, 3); assert.strictEqual(up(old).sessions['PULL B'].exercises[2].name, 'Weighted Chin-Ups');
+  assert.strictEqual(up(JSON.parse(JSON.stringify(ProgramLib.DEFAULT))).version, 3, 'already the current built-in: left alone');
   // A device that already upgraded to the first v2 (with farmer's carries and sandbag-to-platform) moves to the revised built-in.
-  const first = JSON.parse(JSON.stringify(ProgramLib.DEFAULT)); first.core.circuits.A.exercises[0] = { name: "Farmer's Carry", sets: 3, target: '55 yd' }; first.core.circuits.A.exercises[1] = { name: 'Sandbag to Platform', sets: 2, target: '8 reps' };
-  const moved = up(first); assert.strictEqual(moved.version, 3); assert.strictEqual(moved.core.circuits.A.exercises[0].name, "Farmer's Hold (2 DBs)");
+  // The real case today: the RCFA built-in stored as version 3 moves to the recomp program as version 4.
+  const rcfa = { ...JSON.parse(JSON.stringify(ProgramLib.RCFA)), version: 3 };
+  const moved = up(rcfa); assert.strictEqual(moved.version, 4); assert.strictEqual(moved.core.circuits.A.exercises[0].name, 'Cable Crunch'); assert.strictEqual(moved.cardio.sessions['PUSH A'].type, 'HIIT');
   const edited = JSON.parse(JSON.stringify(v1)); edited.sessions['PUSH A'].exercises[0].sets = 5; edited.source = 'manual'; assert.strictEqual(up(edited).version, 1);
   assert.strictEqual(up({ ...v1, source: 'agent' }).source, 'agent');
-  assert.strictEqual(vm.runInContext('PROGRAM.version', c3), 2, 'the app starts on the v2 program');
+  assert.strictEqual(vm.runInContext('PROGRAM.version', c3), 3, 'the app starts on the v3 program');
 });
 
 console.log('A replacement program');
