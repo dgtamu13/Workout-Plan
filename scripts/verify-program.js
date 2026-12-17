@@ -139,10 +139,18 @@ check('The recomp program is the default: RCFA drills out, muscle work in, cardi
   const R = ProgramLib.RECOMP, names = s => R.sessions[s].exercises.map(e => e.name);
   assert.deepStrictEqual(ProgramLib.validate(R), []); assert.strictEqual(R.version, 3); assert.strictEqual(R.source, 'built-in'); assert.strictEqual(ProgramLib.DEFAULT, R);
   assert.ok(names('PUSH B').includes('Cable Lateral Raise') && names('PULL B').includes('Cable Rear Delt Fly') && names('LEGS B').includes('Seated Calf Raise'), 'shoulder width and calves get more volume');
+  assert.ok(names('PUSH B').includes('Incline DB Press') && !names('PUSH B').includes('DB Shoulder Press'), 'upper chest in place of a second overhead press');
+  assert.ok(names('PULL A').includes('Cable Lateral Raise') && !names('PULL A').includes('Single-Arm DB Row'), 'side delts in place of a third row');
+  assert.ok(names('LEGS B').includes('Standing Calf Raise') && !names('LEGS B').includes('Front Squat') && names('LEGS A').includes('Walking Lunges'), 'calves in place of a second heavy squat; lunges stay');
+  assert.ok(names('PULL B').includes('Chest-Supported Row') && !names('PULL B').includes('Barbell Bent-Over Row'), 'no barbell row the day after deadlifts');
+  // Weekly hard sets (a session comes round every 6 training days, 5 of 6 per week): the muscles the user wants stay in the useful range
+  const wk = {}; for (const s of ProgramLib.SESSIONS) for (const e of R.sessions[s].exercises) [].concat(e.muscleGroup).forEach((m, i) => { wk[m] = (wk[m] || 0) + e.sets * (i ? 0.5 : 1) * 5 / 6; });
+  for (const [m, lo] of [['Chest', 12], ['Shoulders', 16], ['Quads', 11], ['Hamstrings', 10], ['Calves', 8], ['Biceps', 9], ['Triceps', 9], ['Back', 18]]) assert.ok(wk[m] >= lo, `${m} has ${wk[m].toFixed(1)} sets a week`);
   assert.ok(names('PULL A').includes('DB Shrug') && names('PULL B').includes('Barbell Shrug'), 'traps twice a week');
   const core = Object.values(R.core.circuits).flatMap(c => c.exercises.map(e => e.name));
   for (const n of ["Farmer's Hold (2 DBs)", 'DB Hang Clean and Press', 'Sprawl and Pop-Up', 'Explosive Pull-Up', 'Dead Hang']) assert.ok(!core.includes(n), 'RCFA drill removed: ' + n);
-  for (const n of ['Cable Crunch', 'Serratus Punch (cable)', 'Side Plank w/ Hip Dip', 'Cable Woodchop', 'Hanging Leg Raise', 'Pallof Press', 'Landmine Rotation', 'Ab Wheel', 'Banded Lateral Walk', 'Hamstring and 90/90 Hip Stretch']) assert.ok(core.includes(n), n);
+  for (const n of ['Cable Crunch', 'Serratus Punch (cable)', 'DB Side Bend', 'Cable Woodchop', 'Hanging Leg Raise', 'Hanging Oblique Knee Raise', 'Landmine Rotation', 'Ab Wheel', 'Banded Lateral Walk', 'Hamstring and 90/90 Hip Stretch']) assert.ok(core.includes(n), n);
+  assert.ok(!core.includes('Pallof Press') && !core.includes("Farmer's Hold (2 DBs)"), 'no Pallof press or farmer\'s hold (the user dislikes them)');
   for (const c of Object.values(R.core.circuits)) assert.ok(c.exercises.reduce((n, e) => n + e.sets, 0) <= 10, 'a core circuit stays under about 10 minutes');
   const cs = Object.values(R.cardio.sessions);
   assert.deepStrictEqual([cs.filter(c => c.type === 'HIIT').length, cs.filter(c => c.type === 'Zone 2').length], [3, 3], 'three HIIT and three Zone 2 per rotation');

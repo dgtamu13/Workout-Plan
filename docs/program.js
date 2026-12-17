@@ -141,7 +141,7 @@
 
   // Built-in v3, the default: recomposition first (build lean mass while losing fat); the RCFA is optional. Same lifts as v2, but the
   // RCFA drills (holds, cleans, sprawls, explosive pull-ups, dead hangs) leave the core circuits for ab, oblique and serratus work,
-  // shoulder width and calves get more volume, and cardio is balanced: three short HIIT sessions on the bike or rower and three
+  // shoulder width, upper chest and calves get more volume, and cardio is balanced: three short HIIT sessions on the bike or rower and three
   // Zone 2 incline walks or rides per six-session rotation, kept away from running volume that would eat into leg recovery.
   const RECOMP = (() => {
     const p = JSON.parse(JSON.stringify(RCFA)), L = p.sessions, find = (s, n) => L[s].exercises.findIndex(e => e.name === n);
@@ -151,16 +151,27 @@
     L['PUSH B'].exercises.push({ name: 'Cable Lateral Raise', muscleGroup: ['Shoulders'], pattern: 'lateral-raise', role: 'isolation', sets: 3, reps: { low: 12, high: 15 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'upper', cue: 'Lead with the elbow, stop at shoulder height; side delts are most of looking wider' });
     L['PULL B'].exercises.push({ name: 'Cable Rear Delt Fly', muscleGroup: ['Shoulders'], pattern: 'rear-delt', role: 'isolation', sets: 3, reps: { low: 15, high: 20 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'upper', cue: 'Single arm at head height, wide arc, no swinging' });
     L['LEGS B'].exercises.push({ name: 'Seated Calf Raise', muscleGroup: ['Calves'], pattern: 'calf-raise', role: 'isolation', sets: 3, reps: { low: 15, high: 20 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'lower', cue: 'Full stretch at the bottom, 1 sec pause at the top' });
+    // Volume balance (each swap trades one slot for one slot, so session length does not change): a second overhead press becomes upper-chest
+    // work, a third row becomes side-delt work, a second heavy squat becomes standing calf work, and the barbell row (low back, the day
+    // after deadlifts and before squats) becomes a chest-supported row. Walking lunges stay.
+    const drop = (s, n) => L[s].exercises.splice(find(s, n), 1);
+    drop('PUSH B', 'DB Shoulder Press');
+    L['PUSH B'].exercises.splice(1, 0, { name: 'Incline DB Press', muscleGroup: ['Chest'], pattern: 'incline-press', role: 'secondary', sets: 3, reps: { low: 8, high: 10 }, rir: { low: 1, high: 2 }, restSec: { low: 90, high: 120 }, progression: 'upper', cue: '30-45 degree bench, 3 sec lowering, full stretch; upper chest' });
+    drop('PULL A', 'Single-Arm DB Row');
+    L['PULL A'].exercises.splice(find('PULL A', 'Face Pulls'), 0, { name: 'Cable Lateral Raise', muscleGroup: ['Shoulders'], pattern: 'lateral-raise', role: 'isolation', sets: 3, reps: { low: 15, high: 20 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'upper', cue: 'Lead with the elbow, stop at shoulder height; lighter and higher reps than PUSH A' });
+    drop('LEGS B', 'Front Squat');
+    L['LEGS B'].exercises.push({ name: 'Standing Calf Raise', muscleGroup: ['Calves'], pattern: 'calf-raise', role: 'isolation', sets: 3, reps: { low: 12, high: 15 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'lower', cue: 'Pause 1 sec at the top and bottom' });
+    Object.assign(L['PULL B'].exercises[find('PULL B', 'Barbell Bent-Over Row')], { name: 'Chest-Supported Row', pattern: 'horizontal-pull', reps: { low: 6, high: 8 }, cue: 'Chest on the pad: no low-back load right after deadlifts. Pull the elbows back, squeeze, 2 sec lowering' });
     p.core.circuits = {
       A: { sessions: ['PUSH A', 'PUSH B'], exercises: [
         { name: 'Cable Crunch', sets: 3, target: '15 reps' },
         { name: 'Serratus Punch (cable)', sets: 3, target: '15/side' },
-        { name: 'Side Plank w/ Hip Dip', sets: 2, target: '10/side' },
+        { name: 'DB Side Bend', sets: 3, target: '12/side' },
       ] },
       B: { sessions: ['PULL A', 'PULL B'], exercises: [
         { name: 'Cable Woodchop', sets: 3, target: '12/side' },
         { name: 'Hanging Leg Raise', sets: 3, target: '12 reps' },
-        { name: 'Pallof Press', sets: 2, target: '12 reps' },
+        { name: 'Hanging Oblique Knee Raise', sets: 2, target: '10/side' },
       ] },
       C: { sessions: ['LEGS A', 'LEGS B'], exercises: [
         { name: 'Landmine Rotation', sets: 3, target: '12/side' },
