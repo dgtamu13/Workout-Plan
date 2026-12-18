@@ -413,6 +413,8 @@ details.hw[open] summary::before { transform:rotate(90deg); }
 .slot-head .m { font-family:var(--mono); font-size:.74rem; color:var(--fg2); margin-left:auto; }
 .food-row { display:grid; grid-template-columns:22px minmax(0,1fr) 92px 62px 22px; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--border); }
 .food-row:first-of-type { border-top:none; }
+.food-row .fn-edit { background:none; border:0; padding:0; color:var(--fg); text-align:left; font:inherit; font-size:.86rem; line-height:1.3; cursor:pointer; text-decoration:underline dotted var(--fg3); text-underline-offset:3px; }
+.food-row .fn-edit span { color:var(--fg3); font-size:.75rem; }
 .food-row .fn { font-size:.86rem; line-height:1.3; }
 .food-row .fp { font-size:.66rem; color:var(--fg3); font-family:var(--mono); margin-top:2px; }
 .food-row input[type="number"] { width:100%; text-align:right; font-family:var(--mono); padding:7px 8px; font-variant-numeric:tabular-nums; }
@@ -2694,7 +2696,7 @@ function foodRow(it, i) {
   const f = foods[it.food], m = mac(it.food, it.g), units = itemUnits(f), u = units.includes(it.u) ? it.u : 'g';
   return `<div class="food-row${it.on ? '' : ' off'}">
     <input type="checkbox" class="chk" data-act="m-on" data-i="${i}" ${it.on ? 'checked' : ''} aria-label="Ate ${esc(f?.name || it.food)}">
-    <div style="min-width:0"><div class="fn">${esc(f?.name || it.food)}</div><div class="fp">${it.planned != null ? `plan ${it.planned} g` : f?.quick ? 'quick add · 100 g = 1 portion' : 'added'}</div></div>
+    <div style="min-width:0"><button class="fn fn-edit" data-act="em-open" data-i="${i}" aria-label="Edit ${esc(f?.name || it.food)}">${esc(f?.name || it.food)} <span aria-hidden="true">✎</span></button><div class="fp">${it.planned != null ? `plan ${it.planned} g` : f?.quick ? 'quick add · 100 g = 1 portion' : 'added'}</div></div>
     <div><input type="number" inputmode="decimal" min="0" step="any" data-act="m-g" data-i="${i}" value="${it.g == null ? '' : FoodLookup.fromGrams(it.g, u, f?.servingG)}" placeholder="${u}" aria-label="Amount of ${esc(f?.name || it.food)} in ${u}"><select class="unit-sel" data-act="m-u" data-i="${i}" aria-label="Unit">${units.map(x => `<option ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
     <div class="fm" id="mf-${i}">${Math.round(m.kcal)} kcal<br>${r1(m.p)} g P</div>
     ${it.planned == null ? `<button class="x" data-act="m-rm" data-i="${i}" aria-label="Remove">×</button>` : '<span></span>'}
@@ -2746,6 +2748,54 @@ function planHTML() {
     }).join('')}
   </div></details>`;
 }
+// ═══ Entry editor: tap a food in a meal to change its amount or unit (servings, g, oz, ml ...), save, and the macros update ═══
+let em = null;
+const emEl = () => document.getElementById('entryEdit');
+function emClose() { em = null; emEl()?.remove(); document.body.classList.remove('finding'); }
+function emFood() { const d = getMealDraft(keyOf(selected)), it = d.items[em.i]; return { d, it, f:it ? foods[it.food] : null }; }
+const emGrams = () => { const { f } = emFood(); return FoodLookup.toGrams(em.n, em.u, f?.servingG); };
+function emTotals() { const { it } = emFood(), g = emGrams(); if (g === null) return 'Enter an amount.'; const m = mac(it.food, g); return `${Math.round(m.kcal)} kcal · ${r1(m.p)} P · ${r1(m.f)} F · ${r1(m.c)} C  (${Math.round(g * 10) / 10} g)`; }
+function emDraw() {
+  const el = emEl(); if (!el || !em) return; const { it, f } = emFood(); if (!it) return emClose();
+  const units = itemUnits(f), sg = f?.servingG;
+  el.innerHTML = `<div class="fd-head"><h3>Edit entry</h3><button class="mini" data-act="em-close" aria-label="Close">Close</button></div>
+    <div class="fd-title">${esc(f?.name || it.food)}<small> · ${esc(it.slot)}</small></div>
+    <div class="note">${it.planned != null ? `Planned: ${it.planned} g. ` : ''}${f ? `${Math.round(f.kcal)} kcal · ${r1(f.p)} P · ${r1(f.f)} F · ${r1(f.c)} C per 100 g${sg ? ` · 1 serving = ${sg} g` : ''}` : ''}</div>
+    <div class="field-label" style="margin-top:12px">How much did you have?</div>
+    <div class="fd-amt"><input id="emN" type="number" inputmode="decimal" min="0" step="any" value="${esc(em.n)}" aria-label="Amount"><select id="emU" aria-label="Unit">${units.map(u => `<option ${u === em.u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+    ${sg && units.includes('serving') ? `<div class="fd-amt">${[0.5, 1, 1.5, 2, 3].map(n => `<button class="mini" data-act="em-serv" data-n="${n}">${n} serving${n === 1 ? '' : 's'}</button>`).join('')}</div>` : ''}
+    <div class="note" id="emTotals" style="margin-top:8px">${emTotals()}</div>
+    <div class="submit-row"><button class="primary" data-act="em-save">Save</button><button class="mini" data-act="em-close">Cancel</button>${it.planned == null ? '<button class="mini" data-act="em-remove">Remove entry</button>' : ''}</div>`;
+}
+function emOpen(i) {
+  emClose(); const d = getMealDraft(keyOf(selected)), it = d.items[i]; if (!it) return; const f = foods[it.food], units = itemUnits(f), u = units.includes(it.u) ? it.u : 'g';
+  em = { i, u, n: it.g == null ? (f?.servingG && units.includes('serving') ? 1 : '') : FoodLookup.fromGrams(it.g, u, f?.servingG) };
+  if (it.g == null && em.n === 1) em.u = 'serving'; else if (it.g == null) em.u = 'g';
+  document.body.appendChild(Object.assign(document.createElement('div'), { id:'entryEdit', className:'finder', role:'dialog' })); emEl().setAttribute('aria-label', 'Edit entry');
+  document.body.classList.add('finding'); emDraw(); document.getElementById('emN')?.focus();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#entryEdit [data-act], [data-act="em-open"]'); if (!b) return; const act = b.dataset.act;
+  if (act === 'em-open') { emOpen(+b.dataset.i); return; }
+  if (!em) return;
+  if (act === 'em-close') { emClose(); return; }
+  if (act === 'em-serv') { em.n = +b.dataset.n; em.u = 'serving'; emDraw(); return; }
+  if (act === 'em-remove') { const { d } = emFood(); d.items.splice(em.i, 1); emClose(); touch2('meals'); renderNow(); if (mealLog[keyOf(selected)]) submitMeals(); return; }
+  if (act === 'em-save') {
+    const g = emGrams(), msg = document.getElementById('emTotals'); if (g === null || g <= 0) { if (msg) msg.textContent = 'Enter an amount above 0.'; return; }
+    const { it } = emFood(), k = keyOf(selected); it.g = g; it.u = em.u; if (!it.on) { it.on = true; it.at = nowIso(); }
+    emClose(); touch2('meals'); renderNow(); if (mealLog[k]) submitMeals(); // a day you already saved is saved again, so the log and the Sheet show the new macros
+  }
+});
+const emLive = e => {
+  if (!em || !e.target.closest('#entryEdit') || !/^em[NU]$/.test(e.target.id)) return;
+  if (e.target.tagName === 'SELECT' && e.type === 'input') return;
+  const { f } = emFood();
+  if (e.type === 'change' && e.target.id === 'emU') { const g = emGrams(), n = g === null ? null : FoodLookup.fromGrams(g, e.target.value, f?.servingG); em.u = e.target.value; if (n !== null) em.n = n; emDraw(); return; } // new unit, same amount
+  em.n = document.getElementById('emN').value; const t = document.getElementById('emTotals'); if (t) t.textContent = emTotals();
+};
+document.addEventListener('input', emLive); document.addEventListener('change', emLive);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && em) emClose(); });
 // ═══ Food finder: scan a barcode, search packaged foods by name, or quick-add calories (Open Food Facts) ═══
 // Camera: the browser's BarcodeDetector where it exists, else the bundled ZXing library (loaded only on first scan). A scanned product
 // becomes a per-100 g food in your library (keyed by its barcode, so the next scan is instant and works offline) and a line in the meal.
