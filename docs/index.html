@@ -3845,14 +3845,14 @@ function reviewPanel() {
   return `<div class="review">
     <div class="field-label">Proposed plan${u.source ? ' · ' + esc(u.source) : ''}</div>
     <h3 style="margin:6px 0 4px;font-size:.95rem">Week of ${esc(longDate(p.weekStart))}</h3>
-    <div class="note">Generated ${esc(fmtWhen(p.generatedAt))}. Auto changes start accepted and approval changes start unaccepted; change any of them.</div>
+    <div class="note">Generated ${esc(fmtWhen(p.generatedAt))}. Auto changes start accepted and approval changes start unaccepted; change any of them, then tap Apply. To turn the whole plan down, tap “Reject plan and close”.</div>
     ${p.note ? `<p class="note" style="line-height:1.5;margin:8px 0 0">${esc(p.note)}</p>` : ''}${asks}
     ${done ? `<div class="note" style="margin-top:8px;color:var(--yellow)">This plan was already applied on ${esc(fmtWhen(appliedPlans[p.id].appliedAt))}.</div>` : ''}
     ${u.warnings.length ? `<div class="note" style="margin-top:8px">${esc(u.warnings.slice(0, 4).join('; '))}</div>` : ''}${errs}
     ${groups}
     <div class="export-row" style="margin:14px 0 0">
       <button class="primary" data-act="chg-apply" ${done ? 'disabled' : ''} style="margin-left:0">Apply: ${acc} accepted, ${rej} rejected</button>
-      <button class="mini" data-act="chg-all">Accept all</button><button class="mini" data-act="chg-none">Reject all</button><button class="mini" data-act="chg-cancel">Close</button>
+      <button class="mini" data-act="chg-all">Accept all</button><button class="mini" data-act="chg-none">Reject all</button><button class="mini" data-act="chg-reject" ${done ? 'disabled' : ''}>Reject plan and close</button><button class="mini" data-act="chg-cancel">Close</button>
     </div>
   </div>`;
 }
@@ -3925,6 +3925,10 @@ main.addEventListener('click', async e => {
   if (act === 'chg-none') { sheetsUI.review.changes.forEach(c => { sheetsUI.decisions[c.id] = false; }); renderNow(); return; }
   if (act === 'chg-cancel') { sheetsUI = { ...sheetsUI, review:null, decisions:{}, info:'', errors:[] }; renderNow(); return; }
   if (act === 'chg-apply') { applyReview(); return; }
+  if (act === 'chg-reject') { // one tap: nothing from this plan is applied and it is recorded as rejected, so it does not come back
+    if (!sheetsUI.review || !confirm('Reject this whole plan? Nothing in it will be applied.')) return;
+    sheetsUI.review.changes.forEach(c => { sheetsUI.decisions[c.id] = false; }); applyReview(); return;
+  }
   if (act === 'plan-undo') { undoPlan(b.dataset.id); return; }
 });
 document.addEventListener('change', async e => {
