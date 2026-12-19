@@ -162,6 +162,13 @@
     drop('LEGS B', 'Front Squat');
     L['LEGS B'].exercises.push({ name: 'Standing Calf Raise', muscleGroup: ['Calves'], pattern: 'calf-raise', role: 'isolation', sets: 3, reps: { low: 12, high: 15 }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'lower', cue: 'Pause 1 sec at the top and bottom' });
     Object.assign(L['PULL B'].exercises[find('PULL B', 'Barbell Bent-Over Row')], { name: 'Chest-Supported Row', pattern: 'horizontal-pull', reps: { low: 6, high: 8 }, cue: 'Chest on the pad: no low-back load right after deadlifts. Pull the elbows back, squeeze, 2 sec lowering' });
+    // More direct arm work (the user's request, Dec 18): biceps on push days and triceps on pull days, when they are fresh, so each is
+    // trained four times per rotation and gets about 15 direct sets a week.
+    const arm = (name, muscle, pattern, low, high, cue) => ({ name, muscleGroup: [muscle], pattern, role: 'isolation', sets: 3, reps: { low, high }, rir: { low: 0, high: 1 }, restSec: { low: 60, high: 90 }, progression: 'upper', cue });
+    L['PUSH A'].exercises.push(arm('Bayesian Cable Curl', 'Biceps', 'elbow-flexion', 10, 12, 'Face away from a low cable, arm behind the body; full stretch at the bottom (long head)'));
+    L['PUSH B'].exercises.push(arm('Preacher Curl', 'Biceps', 'elbow-flexion', 10, 12, 'EZ bar or dumbbell on the pad; 3 sec lowering, no bounce at the bottom'));
+    L['PULL A'].exercises.push(arm('Straight-Bar Pushdown', 'Triceps', 'elbow-extension', 10, 12, 'Elbows pinned at your sides, full lockout, 2 sec up'));
+    L['PULL B'].exercises.push(arm('Single-Arm Cable Pushdown', 'Triceps', 'elbow-extension', 12, 15, 'One arm at a time, palm down or neutral; squeeze at lockout'));
     // Thicker lower abs and obliques: loaded, progressive work (8-12 reps, 1 rep from failure, add weight at the top of the range) on every
     // session, with the weighted work spread so each area is trained hard on at least two separate days.
     p.core.circuits = {

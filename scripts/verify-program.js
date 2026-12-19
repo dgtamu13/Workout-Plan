@@ -145,7 +145,8 @@ check('The recomp program is the default: RCFA drills out, muscle work in, cardi
   assert.ok(names('PULL B').includes('Chest-Supported Row') && !names('PULL B').includes('Barbell Bent-Over Row'), 'no barbell row the day after deadlifts');
   // Weekly hard sets (a session comes round every 6 training days, 5 of 6 per week): the muscles the user wants stay in the useful range
   const wk = {}; for (const s of ProgramLib.SESSIONS) for (const e of R.sessions[s].exercises) [].concat(e.muscleGroup).forEach((m, i) => { wk[m] = (wk[m] || 0) + e.sets * (i ? 0.5 : 1) * 5 / 6; });
-  for (const [m, lo] of [['Chest', 12], ['Shoulders', 16], ['Quads', 11], ['Hamstrings', 10], ['Calves', 8], ['Biceps', 9], ['Triceps', 9], ['Back', 18]]) assert.ok(wk[m] >= lo, `${m} has ${wk[m].toFixed(1)} sets a week`);
+  for (const [m, lo] of [['Chest', 12], ['Shoulders', 16], ['Quads', 11], ['Hamstrings', 10], ['Calves', 8], ['Biceps', 14], ['Triceps', 14], ['Back', 18]]) assert.ok(wk[m] >= lo, `${m} has ${wk[m].toFixed(1)} sets a week`);
+  assert.ok(['PUSH A', 'PUSH B'].every(s => R.sessions[s].exercises.some(e => e.muscleGroup[0] === 'Biceps')) && ['PULL A', 'PULL B'].every(s => R.sessions[s].exercises.some(e => e.muscleGroup[0] === 'Triceps' && e.role === 'isolation')), 'biceps on push days and triceps on pull days: four arm exposures per rotation');
   assert.ok(names('PULL A').includes('DB Shrug') && names('PULL B').includes('Barbell Shrug'), 'traps twice a week');
   const core = Object.values(R.core.circuits).flatMap(c => c.exercises.map(e => e.name));
   for (const n of ["Farmer's Hold (2 DBs)", 'DB Hang Clean and Press', 'Sprawl and Pop-Up', 'Explosive Pull-Up', 'Dead Hang']) assert.ok(!core.includes(n), 'RCFA drill removed: ' + n);
