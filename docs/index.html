@@ -425,7 +425,6 @@ details.hw[open] summary::before { transform:rotate(90deg); }
 .chk { width:20px; height:20px; margin:0; accent-color:var(--green); cursor:pointer; }
 .x { background:none; border:none; color:var(--fg3); font-size:1.1rem; cursor:pointer; padding:0; line-height:1; }
 .x:hover { color:var(--red); }
-.unit-g { font-size:.6rem; color:var(--fg3); text-align:right; margin-top:2px; }
 .menu-h { margin:18px 0 6px; font-size:.82rem; font-weight:700; }
 .htable tr.tot td { font-weight:600; color:var(--fg); border-bottom:none; }
 .stack { display:flex; flex-direction:column; gap:0; }
@@ -745,6 +744,10 @@ const LIFT_ALTS = {
   'ISO Row':['Mid back',['Chest-Supported T-Bar Row','Chest-Supported Row','Seated Cable Row','Machine Row']],
   'Straight-Arm Pulldown':['Lats (isolation)',['DB Pullover','Machine Pullover','Rope Straight-Arm Pulldown']],
   'Cable Curl':['Biceps',['EZ-Bar Curl','DB Curl','Preacher Curl']],
+  'Bayesian Cable Curl':['Biceps (long head)',['Incline DB Curl','Cable Curl','DB Curl']],
+  'Preacher Curl':['Biceps (short head)',['Spider Curl','Machine Preacher Curl','EZ-Bar Curl']],
+  'Straight-Bar Pushdown':['Triceps',['Rope Pushdown','V-Bar Pushdown','Close-Grip Bench Press']],
+  'Single-Arm Cable Pushdown':['Triceps (lateral head)',['Rope Pushdown','DB Kickback','Straight-Bar Pushdown']],
   'Alternating Hammer Curl':['Brachialis · forearms',['Rope Hammer Curl','Cross-Body Hammer Curl','Reverse EZ-Bar Curl']],
   'Back Squat':['Quads · glutes',['Hack Squat','Smith Machine Squat','Leg Press','Goblet Squat']],
   'Romanian Deadlift':['Hamstrings · glutes',['DB Romanian Deadlift','Good Morning','45° Back Extension','Seated Leg Curl']],
@@ -1214,9 +1217,16 @@ function machineCtx(name, id) {
 }
 // Prior sessions of a lift, newest first, with weights in the units of machine context mc (reference lb while mc is uncalibrated).
 // Deload-week and low-readiness sessions are skipped so progression resumes from the last normal session.
-function liftHistory(name, k, count, mc = machineCtx(name, lastMachine(name, k))) {
+// The last sessions of an exercise, newest first. With a session (e.g. 'PUSH A'), only that session's history is used when it has any, so a lift
+// that appears on two days with different rep ranges (lateral raises, incline press) progresses from the last time you did THAT day.
+function liftHistory(name, k, count, mc = machineCtx(name, lastMachine(name, k)), session) {
+  if (session) { const own = liftHistoryIn(name, k, count, mc, session); if (own.length) return own; }
+  return liftHistoryIn(name, k, count, mc, null);
+}
+function liftHistoryIn(name, k, count, mc, only) {
   const out = [], to = mc.c ?? 1;
   for (const w of priorWorkouts('lift', k)) {
+    if (only && w.session !== only) continue;
     if (!normalDay(w.date)) continue;
     const e = w.exercises.find(x => x.name === name && !x.skipped && x.sets.some(s => num(s.r) > 0));
     if (!e) continue;
@@ -1291,7 +1301,7 @@ function applyReadiness(rec, k) {
 function planLiftRec(name, p, session, k, mc = machineCtx(name, lastMachine(name, k))) {
   const [lo, hi] = range(p[3]); const n = +p[2];
   const info = programInfo(k), S = isStrength(session);
-  const hist = liftHistory(name, k, 2, mc), last = hist[0] || null;
+  const hist = liftHistory(name, k, 2, mc, session), last = hist[0] || null;
   const inc = mc.inc ?? liftInc(session, name), U = mc.U, R = mc.R;
   if (!last) return firstSession(name, p, session, k, lo, hi, n);
   const W = Math.max(...last.sets.map(s => num(s.w) || 0));
@@ -1350,6 +1360,8 @@ function lastCore(name, k) {
   }
   return null;
 }
+// Core moves meant to be loaded: when every set reaches the top of the range they get heavier instead of longer.
+const CORE_LOADED = /weighted|cable|db |dumbbell|landmine|decline|woodchop/i, CORE_INC = 5;
 function coreRec(name, p, k) {
   const spec = coreSpec(p[2]); const n = +p[1];
   const step = spec.unit === 'sec' ? 5 : spec.unit === 'yd' ? 10 : 2;
@@ -1357,7 +1369,13 @@ function coreRec(name, p, k) {
   if (!last) return { spec, targets:Array.from({length:n}, () => ({ v:spec.lo, w:null })), why:`Plan target: ${p[2]}.`, last:null };
   const lw = last.sets.find(s => num(s.w) > 0)?.w ?? null;
   let targets, why;
-  if (last.sets.length >= n && last.sets.slice(0, n).every(s => s.v >= spec.hi)) {
+  const topped = last.sets.length >= n && last.sets.slice(0, n).every(s => s.v >= spec.hi);
+  if (topped && spec.unit === 'reps' && (num(lw) > 0 || CORE_LOADED.test(name))) {
+    // Loaded core work progresses like a lift: add weight and go back to the bottom of the range.
+    const w = num(lw) > 0 ? lw + CORE_INC : CORE_INC;
+    targets = Array.from({length:n}, () => ({ v: spec.lo, w }));
+    why = num(lw) > 0 ? `Every set hit ${spec.hi} reps at ${lw} lb. Add ${CORE_INC} lb and restart at ${spec.lo}.` : `Every set hit ${spec.hi} reps at bodyweight. Add ${CORE_INC} lb (dumbbell or ankle weights) and restart at ${spec.lo}.`;
+  } else if (topped) {
     targets = Array.from({length:n}, (_, i) => ({ v: last.sets[i].v + step, w: lw }));
     why = `Hit the target on every set. Add ${step} ${spec.unit}.`;
   } else {
@@ -2421,7 +2439,7 @@ main.addEventListener('click', async e => {
   if (act === 'fill-last') {
     const k = keyOf(selected), ex = curDraft().exercises[i];
     if (tab === 'core') { const last = lastCore(ex.name, k); if (last) { ex.sets = last.sets.map(s => ({ v:s.v, w:s.w })); touch(); renderNow(); } return; }
-    const last = liftHistory(ex.name, k, 1, machineCtx(ex.name, ex.machine))[0];
+    const last = liftHistory(ex.name, k, 1, machineCtx(ex.name, ex.machine), sessionFor(k))[0];
     if (last) { ex.sets = last.sets.map(s => ({ w:s.w, r:s.r })); touch(); renderNow(); }
     return;
   }

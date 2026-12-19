@@ -243,6 +243,31 @@ check('Example: Row 135×8 ×4 (range 6–8) predicts 140 × 4 sets at 8, 8, 7, 
   assert.deepStrictEqual(r.targets, [{ w: 140, r: 8 }, { w: 140, r: 8 }, { w: 140, r: 7 }, { w: 140, r: 6 }]);
   assert.strictEqual(r.status.cls, 'up');
 });
+check('A lift on two days progresses from the last time you did THAT day (falls back to any day when that day has no history)', () => {
+  const LAT_A = ['Cable Lateral Raise', 'RIR 0–1', '4', '12–15', '60–90 sec'], LAT_P = ['Cable Lateral Raise', 'RIR 0–1', '3', '15–20', '60–90 sec'];
+  clearLogs();
+  logLift('2026-10-27', LAT_A[0], sets(25, [15, 15, 15, 15]), 'PUSH A');   // heavier, 12-15 day: all at the top
+  logLift('2026-10-29', LAT_P[0], sets(12.5, [18, 17, 16]), 'PULL A');       // lighter, 15-20 day, done more recently
+  const a = rec(LAT_A[0], LAT_A, 'PUSH A', '2026-11-03'), p = rec(LAT_P[0], LAT_P, 'PULL A', '2026-11-05');
+  assert.deepStrictEqual([...new Set(a.targets.map(t => t.w))], [30], 'PUSH A adds 5 lb to its own 25 lb, not the 12.5 lb from PULL A');
+  assert.strictEqual(a.last.date, '2026-10-27');
+  assert.deepStrictEqual(p.targets.map(t => [t.w, t.r]), [[12.5, 19], [12.5, 18], [12.5, 17]], 'PULL A builds reps from its own 12.5 lb');
+  assert.strictEqual(rec(LAT_P[0], LAT_P, 'PUSH B', '2026-11-05').last.date, '2026-10-29', 'a day with no history uses the latest of any day');
+  run(`workouts['2026-10-29_lift'].session = 'PUSH B'`); assert.strictEqual(rec(LAT_P[0], LAT_P, 'PULL A', '2026-11-05').last.date, '2026-10-29', 'still found when the only history is another day');
+});
+check('Loaded core work adds weight at the top of the range; bodyweight-only moves keep adding reps', () => {
+  clearLogs();
+  const core = (date, name, sets) => run(`workouts[${J(date + '_core')}] = { date:${J(date)}, type:'core', session:'PULL A', exercises:[{ name:${J(name)}, planned:${J(name)}, skipped:false, unit:'reps', sets:${J(sets)} }] }`);
+  core('2026-10-28', 'Weighted Hanging Leg Raise', [{ v:12, w:10 }, { v:12, w:10 }, { v:12, w:10 }, { v:12, w:10 }]);
+  const r = run(`coreRec('Weighted Hanging Leg Raise', ['Weighted Hanging Leg Raise', '4', '8-12 reps'], '2026-11-04')`);
+  assert.deepStrictEqual(r.targets, [{ v:8, w:15 }, { v:8, w:15 }, { v:8, w:15 }, { v:8, w:15 }]);
+  core('2026-10-28', 'Weighted Hanging Leg Raise', [{ v:12, w:null }, { v:12, w:null }, { v:12, w:null }, { v:12, w:null }]);
+  assert.deepStrictEqual(run(`coreRec('Weighted Hanging Leg Raise', ['Weighted Hanging Leg Raise', '4', '8-12 reps'], '2026-11-04')`).targets[0], { v:8, w:5 }, 'bodyweight at the top of a loaded move: start with 5 lb');
+  core('2026-10-28', 'Weighted Hanging Leg Raise', [{ v:10, w:10 }, { v:9, w:10 }, { v:9, w:10 }, { v:8, w:10 }]);
+  assert.deepStrictEqual(run(`coreRec('Weighted Hanging Leg Raise', ['Weighted Hanging Leg Raise', '4', '8-12 reps'], '2026-11-04')`).targets.map(t => [t.w, t.v]), [[10, 11], [10, 10], [10, 10], [10, 9]], 'below the top: same weight, one more rep');
+  core('2026-10-28', 'Ab Wheel', [{ v:10, w:null }, { v:10, w:null }, { v:10, w:null }]);
+  assert.deepStrictEqual(run(`coreRec('Ab Wheel', ['Ab Wheel', '3', '10 reps'], '2026-11-04')`).targets[0], { v:12, w:null }, 'a bodyweight move adds reps');
+});
 check('Not all sets at the top: hold the weight, +1 rep per set capped at the top', () => {
   clearLogs(); logLift('2026-10-28', ROW[0], sets(135, [8, 7, 7, 6]));
   assert.deepStrictEqual(rec(ROW[0], ROW, 'PULL B', '2026-11-04').targets.map(t => [t.w, t.r]), [[135, 8], [135, 8], [135, 8], [135, 7]]);
