@@ -220,8 +220,10 @@ check('Free weights only snap to loadable steps', () => {
   reset(REG);
   const ex = 'Incline DB Press';
   for (let d = 1; d <= 2; d++) log(day(d), sets(27.5, [15, 15, 15, 15]), '');
-  const mc = run(`machineCtx(${J(ex)}, '')`);
-  assert.strictEqual(mc.micro, null); assert.strictEqual(mc.R(32.5), 35); assert.strictEqual(mc.A(27.5, 5), 35); assert.strictEqual(mc.A(35, -5), 30);
+  assert.strictEqual(run(`machineCtx(${J(ex)}, '').micro`), null);
+  assert.strictEqual(run(`machineCtx(${J(ex)}, '').R(32.5)`), 35);
+  assert.strictEqual(run(`machineCtx(${J(ex)}, '').A(27.5, 5)`), 35);
+  assert.strictEqual(run(`machineCtx(${J(ex)}, '').A(35, -5)`), 30);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
