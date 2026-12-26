@@ -1213,7 +1213,16 @@ function lastMachine(name, k) {
 function machineCtx(name, id) {
   const rid = MachineLib.resolve(machineReg, name, id), m = MachineLib.get(machineReg, rid), U = MachineLib.label(m), cal = calFor(name);
   // With no history the machine used today becomes the reference.
-  return { id:rid, m, U, R:MachineLib.rounder(m), step:MachineLib.step(m), c: cal.ref == null ? MachineLib.unitLb(m) : MachineLib.scale(machineReg, cal, rid), micro: U === 'lb' ? 0.5 : U === 'kg' ? 0.25 : null };
+  const c = cal.ref == null ? MachineLib.unitLb(m) : MachineLib.scale(machineReg, cal, rid);
+  const out = { id:rid, m, U, R:MachineLib.rounder(m), step:MachineLib.step(m), c, micro: U === 'lb' ? 0.5 : U === 'kg' ? 0.25 : null, A:(w, d) => r2(w + d) };
+  // Free weights are only loadable in the gym's real steps (dumbbells 2.5 lb to 30 then 5 lb to 100; barbell in 5 lb), so snap to those
+  // and drop the 0.5 lb micro-load, which no dumbbell or plate can make.
+  const kind = MachineLib.loadKind(name), snap = MachineLib.snapFor(kind);
+  if (snap && U === 'lb' && (c === 1 || c == null)) {
+    out.R = w => snap(w); out.micro = null; out.step = kind === 'db' ? 2.5 : 5;
+    out.A = (w, d) => snap(w + d, d >= 0 ? 1 : -1);
+  }
+  return out;
 }
 // Prior sessions of a lift, newest first, with weights in the units of machine context mc (reference lb while mc is uncalibrated).
 // Deload-week and low-readiness sessions are skipped so progression resumes from the last normal session.
@@ -1275,7 +1284,7 @@ function liftRec(name, p, session, k, machine) {
 function applyAgentTarget(rec, name, session, k, mc) {
   const e = ProgramLib.bySession(PROGRAM, session, name), TL = e && e.targetLb;
   if (!TL || programInfo(k).deload || !mc.c) return rec;
-  const T = mc.c === 1 && mc.U === 'lb' ? TL : mc.R(TL / mc.c), U = mc.U;
+  const T = mc.c === 1 && mc.U === 'lb' ? (MachineLib.snapFor(MachineLib.loadKind(name)) ? mc.R(TL) : TL) : mc.R(TL / mc.c), U = mc.U;
   const W = rec.last ? Math.max(...rec.last.sets.map(s => num(s.w) || 0)) : 0;
   if (W >= T) return rec;
   if (rec.wave) { const a = mc.R(T * 0.9), b = mc.R(T * 0.95), ws = [a, b, T, a, b, T]; rec.targets = rec.targets.map((t, i) => ({ ...t, w: ws[i % 6] })); rec.waveTo = `${T} ${U} peak · 5/4/3 ×2`; }
@@ -1302,7 +1311,7 @@ function planLiftRec(name, p, session, k, mc = machineCtx(name, lastMachine(name
   const [lo, hi] = range(p[3]); const n = +p[2];
   const info = programInfo(k), S = isStrength(session);
   const hist = liftHistory(name, k, 2, mc, session), last = hist[0] || null;
-  const inc = mc.inc ?? liftInc(session, name), U = mc.U, R = mc.R;
+  const inc = mc.inc ?? liftInc(session, name), U = mc.U, R = mc.R, A = mc.A || ((w, d) => r2(w + d));
   if (!last) return firstSession(name, p, session, k, lo, hi, n);
   const W = Math.max(...last.sets.map(s => num(s.w) || 0));
   const top = last.sets.filter(s => (num(s.w) || 0) === W);
@@ -1320,7 +1329,7 @@ function planLiftRec(name, p, session, k, mc = machineCtx(name, lastMachine(name
   } else if (isWave(p)) {
     const lastWasWave = last.sets.length >= 6 && last.sets.some(s => (num(s.w) || 0) < W);
     const earned = lastWasWave ? (top.length >= 2 && top.every(s => s.r >= 3)) : allTop;
-    const Wn = W && earned ? W + inc : W;
+    const Wn = W && earned ? A(W, inc) : W;
     const a = R(Wn * 0.9), b = R(Wn * 0.95), ws = [a, b, Wn, a, b, Wn];
     targets = Array.from({length:n}, (_, i) => ({ w:ws[i % 6], r:WAVE_REPS[i % 6] }));
     waveTo = `${Wn} ${U} peak · 5/4/3 ×2`;
@@ -1329,12 +1338,12 @@ function planLiftRec(name, p, session, k, mc = machineCtx(name, lastMachine(name
     status = earned && W ? { cls:'up', text:`Add ${inc} ${U}` } : { cls:'build', text:'Waves 5/4/3' };
   } else if (allTop) {
     const rr = stepDown(n, lo, hi);
-    targets = Array.from({length:n}, (_, i) => ({ w: W ? W + inc : 0, r: W ? rr(i) : hi + 1 }));
-    why = `All ${n} sets hit ${hi} reps at ${W} ${U}. Add ${inc} ${U} and restart at ${targets.map(t => t.r).join('/')}.`;
+    targets = Array.from({length:n}, (_, i) => ({ w: W ? A(W, inc) : 0, r: W ? rr(i) : hi + 1 }));
+    why = `All ${n} sets hit ${hi} reps at ${W} ${U}. Go up to ${A(W, inc)} ${U} and restart at ${targets.map(t => t.r).join('/')}.`;
     status = { cls:'up', text:`Add ${inc} ${U}` };
   } else if (allLow && !noDrop) {
-    targets = Array.from({length:n}, () => ({ w: Math.max(0, r2(W - inc)), r: lo }));
-    why = `Every set at ${W} ${U} fell below ${lo} reps. Drop to ${r2(W - inc)} ${U} and own the range.`;
+    targets = Array.from({length:n}, () => ({ w: Math.max(0, A(W, -inc)), r: lo }));
+    why = `Every set at ${W} ${U} fell below ${lo} reps. Drop to ${A(W, -inc)} ${U} and own the range.`;
     status = { cls:'down', text:`Drop ${inc} ${U}` };
   } else if (allLow) {
     targets = Array.from({length:n}, () => ({ w:W, r:lo }));

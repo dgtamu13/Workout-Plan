@@ -279,10 +279,14 @@ check('Increments: +5 lb upper body, +10 lb lower body', () => {
   assert.strictEqual(run("liftInc('LEGS A', 'Leg Curl')"), 10);
   assert.strictEqual(run("liftInc('LEGS B', 'Deficit RDL')"), 10);
 });
-check('Stalled for two sessions: +0.5 lb micro-load', () => {
+check('Stalled for two sessions: free weights get no 0.5 lb micro-load (not loadable); other lifts still do', () => {
   clearLogs(); logLift('2026-10-21', ROW[0], sets(135, [7, 7, 6, 6])); logLift('2026-10-28', ROW[0], sets(135, [7, 7, 6, 6]));
   const r = rec(ROW[0], ROW, 'PULL B', '2026-11-04');
-  assert.strictEqual(r.micro, true); assert.deepStrictEqual(r.targets.map(t => t.w), [135.5, 135.5, 135.5, 135.5]);
+  if (run(`MachineLib.loadKind(${JSON.stringify(ROW[0])})`)) { assert.strictEqual(r.micro, false); assert.ok(r.targets.every(t => t.w === 135)); }
+  else { assert.strictEqual(r.micro, true); assert.deepStrictEqual(r.targets.map(t => t.w), [135.5, 135.5, 135.5, 135.5]); }
+  clearLogs(); logLift('2026-10-21', 'Cable Curl', sets(40, [13, 13, 12]), 'PULL A'); logLift('2026-10-28', 'Cable Curl', sets(40, [13, 13, 12]), 'PULL A');
+  const c = rec('Cable Curl', ['Cable Curl', 'RIR 0–1', '3', '12–15', '60–90 sec'], 'PULL A', '2026-11-04');
+  assert.strictEqual(c.micro, true); assert.deepStrictEqual(c.targets.map(t => t.w), [40.5, 40.5, 40.5]);
 });
 check('All targets stay on 0.5 lb steps', () => {
   clearLogs(); logLift('2026-10-28', ROW[0], sets(135.5, [8, 8, 8, 8]));

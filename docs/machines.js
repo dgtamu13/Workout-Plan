@@ -44,6 +44,29 @@
   const label = m => !m || m.unit === 'lb' ? 'lb' : m.unit === 'kg' ? 'kg' : 'pl';
   const step = m => (m && m.step) || (!m || m.unit === 'lb' ? 2.5 : m.unit === 'kg' ? 2.5 : 1);
   const rounder = m => { const s = step(m); return w => Math.round(Math.round(w / s) * s * 100) / 100; };
+  // Loadable weights at Derek's gym. Dumbbells go up by 2.5 lb to 30 lb, then by 5 lb to 100 lb; barbells use standard plates (the smallest,
+  // 2.5 lb, goes on in pairs, so a barbell total moves in 5 lb steps). Anything else is untouched.
+  const DB_MAX = 100;
+  const isDumbbell = n => /\bDBs?\b|dumbbell|lunge|split squat|hammer curl|single-leg rdl/i.test(n || '');
+  const isBarbell = n => !isDumbbell(n) && !/smith|cable|machine|press ?down|leg press/i.test(n || '') &&
+    /barbell|back squat|front squat|deadlift|\bohp\b|skull crusher|\brdl\b|romanian|hip thrust|bench press|bent-over/i.test(n || '');
+  const dbStep = w => w < 30 ? 2.5 : 5;
+  // dir: 0 nearest, 1 round up, -1 round down. Returns a weight the gym can actually load.
+  function dbSnap(w, dir = 0) {
+    if (!(w > 0)) return 0;
+    const f = dir > 0 ? Math.ceil : dir < 0 ? Math.floor : Math.round, e = 1e-9;
+    const v = w <= 30 + e ? f(w / 2.5 - (dir > 0 ? e : 0)) * 2.5 : 30 + f((w - 30) / 5 - (dir > 0 ? e : 0)) * 5;
+    return Math.min(DB_MAX, Math.max(0, v));
+  }
+  function barSnap(w, dir = 0) {
+    if (!(w > 0)) return 0;
+    const f = dir > 0 ? Math.ceil : dir < 0 ? Math.floor : Math.round;
+    return f(w / 5 - (dir > 0 ? 1e-9 : 0)) * 5;
+  }
+  // 'db' | 'bb' | null for an exercise name.
+  const loadKind = n => isDumbbell(n) ? 'db' : isBarbell(n) ? 'bb' : null;
+  const snapFor = kind => kind === 'db' ? dbSnap : kind === 'bb' ? barSnap : null;
+
   // Which machine a logged exercise was on: its own machine, else the exercise's legacy machine, else ''.
   const resolve = (reg, ex, id) => id || (reg.byExercise[ex] && reg.byExercise[ex].legacy) || '';
   const median = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
@@ -76,5 +99,5 @@
   // Reference-lb per displayed unit on machine id (k × unit size), or null when the machine is not calibrated yet.
   function scale(reg, cal, id) { const f = cal.k[id]; return f ? f.k * unitLb(get(reg, id)) : null; }
 
-  return { normalize, newId, get, unitLb, toLb, label, step, rounder, resolve, calibrate, scale };
+  return { normalize, newId, get, unitLb, toLb, label, step, rounder, resolve, calibrate, scale, loadKind, dbSnap, barSnap, snapFor };
 });
