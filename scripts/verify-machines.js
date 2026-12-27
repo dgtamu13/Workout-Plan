@@ -216,13 +216,18 @@ check('Free weights only snap to loadable steps', () => {
   assert.strictEqual(M.loadKind('Single-Leg RDL'), 'db'); assert.strictEqual(M.loadKind('Back Squat'), 'bb');
   assert.strictEqual(M.loadKind('Romanian Deadlift'), 'bb'); assert.strictEqual(M.loadKind('Cable Curl'), null);
   assert.strictEqual(M.loadKind('Smith Machine Bench'), null);
-  // progression: 27.5 lb DB + 5 lands on 35, never 32.5; micro-load is gone for dumbbells
+  for (const n of ['Cable Hammer Curl', 'Rope Hammer Curl', 'Smith Split Squat', 'Smith Machine Bent-over-Row']) assert.strictEqual(M.loadKind(n), null, n + ' is not a free weight');
+  assert.strictEqual(M.loadKind('Alternating Hammer Curl'), 'db'); assert.strictEqual(M.loadKind('EZ-Bar Curl'), 'bb');
+  assert.deepStrictEqual([20, 22.5, 27.5, 30, 35, 95, 100, 110].map(w => M.dbNext(w, 1)), [22.5, 25, 30, 35, 40, 100, 100, 110]);
+  assert.deepStrictEqual([35, 30, 22.5, 2.5].map(w => M.dbNext(w, -1)), [30, 27.5, 20, 0]);
+  // progression: the next pair on the rack (27.5 goes to 30, 30 to 35), never 32.5; micro-load is gone for dumbbells
   reset(REG);
   const ex = 'Incline DB Press';
   for (let d = 1; d <= 2; d++) log(day(d), sets(27.5, [15, 15, 15, 15]), '');
   assert.strictEqual(run(`machineCtx(${J(ex)}, '').micro`), null);
   assert.strictEqual(run(`machineCtx(${J(ex)}, '').R(32.5)`), 35);
-  assert.strictEqual(run(`machineCtx(${J(ex)}, '').A(27.5, 5)`), 35);
+  assert.strictEqual(run(`machineCtx(${J(ex)}, '').A(27.5, 5)`), 30);
+  assert.strictEqual(run(`machineCtx(${J(ex)}, '').A(20, 5)`), 22.5);
   assert.strictEqual(run(`machineCtx(${J(ex)}, '').A(35, -5)`), 30);
 });
 

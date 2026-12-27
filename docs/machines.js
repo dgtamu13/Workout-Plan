@@ -44,13 +44,13 @@
   const label = m => !m || m.unit === 'lb' ? 'lb' : m.unit === 'kg' ? 'kg' : 'pl';
   const step = m => (m && m.step) || (!m || m.unit === 'lb' ? 2.5 : m.unit === 'kg' ? 2.5 : 1);
   const rounder = m => { const s = step(m); return w => Math.round(Math.round(w / s) * s * 100) / 100; };
-  // Loadable weights at Derek's gym. Dumbbells go up by 2.5 lb to 30 lb, then by 5 lb to 100 lb; barbells use standard plates (the smallest,
+  // Loadable weights at the gym. Dumbbells go up by 2.5 lb to 30 lb, then by 5 lb to 100 lb; barbells use standard plates (the smallest,
   // 2.5 lb, goes on in pairs, so a barbell total moves in 5 lb steps). Anything else is untouched.
   const DB_MAX = 100;
-  const isDumbbell = n => /\bDBs?\b|dumbbell|lunge|split squat|hammer curl|single-leg rdl/i.test(n || '');
-  const isBarbell = n => !isDumbbell(n) && !/smith|cable|machine|press ?down|leg press/i.test(n || '') &&
-    /barbell|back squat|front squat|deadlift|\bohp\b|skull crusher|\brdl\b|romanian|hip thrust|bench press|bent-over/i.test(n || '');
-  const dbStep = w => w < 30 ? 2.5 : 5;
+  const NOT_FREE = /smith|cable|rope|machine|press ?down|leg press/i; // stacks and guided bars, whatever else the name says
+  const isDumbbell = n => !NOT_FREE.test(n || '') && /\bDBs?\b|dumbbell|lunge|split squat|hammer curl|single-leg rdl|arnold|goblet/i.test(n || '');
+  const isBarbell = n => !NOT_FREE.test(n || '') && !isDumbbell(n) &&
+    /barbell|ez-bar|back squat|front squat|deadlift|\bohp\b|skull crusher|\brdl\b|romanian|hip thrust|bench press|bent-over|pendlay|good morning|rack pull|jm press/i.test(n || '');
   // dir: 0 nearest, 1 round up, -1 round down. Returns a weight the gym can actually load.
   function dbSnap(w, dir = 0) {
     if (!(w > 0)) return 0;
@@ -63,6 +63,8 @@
     const f = dir > 0 ? Math.ceil : dir < 0 ? Math.floor : Math.round;
     return f(w / 5 - (dir > 0 ? 1e-9 : 0)) * 5;
   }
+  // The next dumbbell on the rack, up (dir 1) or down (dir -1). At the heaviest pair there is no next one, so the weight stays.
+  const dbNext = (w, dir) => dir > 0 ? (w >= DB_MAX ? w : dbSnap(w + 0.01, 1)) : dbSnap(w - 0.01, -1);
   // 'db' | 'bb' | null for an exercise name.
   const loadKind = n => isDumbbell(n) ? 'db' : isBarbell(n) ? 'bb' : null;
   const snapFor = kind => kind === 'db' ? dbSnap : kind === 'bb' ? barSnap : null;
@@ -99,5 +101,5 @@
   // Reference-lb per displayed unit on machine id (k × unit size), or null when the machine is not calibrated yet.
   function scale(reg, cal, id) { const f = cal.k[id]; return f ? f.k * unitLb(get(reg, id)) : null; }
 
-  return { normalize, newId, get, unitLb, toLb, label, step, rounder, resolve, calibrate, scale, loadKind, dbSnap, barSnap, snapFor };
+  return { normalize, newId, get, unitLb, toLb, label, step, rounder, resolve, calibrate, scale, loadKind, dbSnap, dbNext, barSnap, snapFor };
 });

@@ -255,6 +255,15 @@ check('A lift on two days progresses from the last time you did THAT day (falls 
   assert.strictEqual(rec(LAT_P[0], LAT_P, 'PUSH B', '2026-11-05').last.date, '2026-10-29', 'a day with no history uses the latest of any day');
   run(`workouts['2026-10-29_lift'].session = 'PUSH B'`); assert.strictEqual(rec(LAT_P[0], LAT_P, 'PULL A', '2026-11-05').last.date, '2026-10-29', 'still found when the only history is another day');
 });
+check('Dumbbells move to the next pair on the rack, and the card says the real step', () => {
+  const DB = ['Incline DB Press', 'RIR 1–2', '4', '10–15', '60–90 sec'], at = (w, reps) => { clearLogs(); logLift('2026-10-28', DB[0], sets(w, reps), 'PUSH A'); return rec(DB[0], DB, 'PUSH A', '2026-11-04'); };
+  for (const [w, to] of [[20, 22.5], [27.5, 30], [30, 35], [45, 50]]) { const r = at(w, [15, 15, 15, 15]); assert.deepStrictEqual([r.targets[0].w, r.status.text, r.inc], [to, `Add ${to - w} lb`, to - w]); }
+  const d = at(35, [8, 8, 8, 8]); assert.deepStrictEqual([d.targets[0].w, d.status.text], [30, 'Drop 5 lb']);
+  assert.ok(/then add 2\.5 lb/.test(at(25, [12, 12, 11, 10]).why));
+  const m = at(100, [15, 15, 15, 15]); assert.strictEqual(m.targets[0].w, 100, 'no heavier pair: hold');
+  run(`workouts = { '2026-10-28_core':{ date:'2026-10-28', type:'core', session:'PUSH A', exercises:[{ name:'DB Side Bend', planned:'DB Side Bend', skipped:false, unit:'reps', sets:[{ v:12, w:27.5 }, { v:12, w:27.5 }, { v:12, w:27.5 }] }] } }`);
+  assert.deepStrictEqual(run(`coreRec('DB Side Bend', ['DB Side Bend', '3', '8-12/side'], '2026-11-04')`).targets[0], { v:8, w:30 });
+});
 check('Loaded core work adds weight at the top of the range; bodyweight-only moves keep adding reps', () => {
   clearLogs();
   const core = (date, name, sets) => run(`workouts[${J(date + '_core')}] = { date:${J(date)}, type:'core', session:'PULL A', exercises:[{ name:${J(name)}, planned:${J(name)}, skipped:false, unit:'reps', sets:${J(sets)} }] }`);
