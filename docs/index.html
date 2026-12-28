@@ -1040,6 +1040,28 @@ const CARDIO_MODES = {
 };
 // Minutes for a HIIT session: the rounds of work plus rest, and a 5 minute warm-up (1 min a round for the original 30:30 and 40:20).
 const hiitMinutes = (rounds, c) => Math.round(rounds * ((c.workSec || 30) + (c.restSec || 30)) / 60) + 5;
+// Run/walk build-up for easy (Zone 2) run sessions, toward 30 minutes without walking (the first Ranger test gate).
+// Each step is [run minutes, walk minutes, repeats], after a 5 minute warm-up walk. Steps move on logged results, not on the calendar,
+// so a missed run never jumps ahead: 2 finished runs move up a step, a run cut short repeats it, knee or shin pain drops back a step,
+// and every 2 weeks without a run drops back a step (IT band trouble tends to come with running again after time off).
+const RUN_STEPS = [[2, 2, 6], [3, 2, 5], [4, 2, 4], [5, 2, 4], [7, 2, 3], [8, 2, 3], [13, 2, 2], [15, 1, 2], [30, 0, 1]];
+const RUN_WARMUP = 5, RUN_CLEAN = 2, RUN_GAP_DAYS = 14;
+const RUN_ON = /treadmill|run|track/i;
+const RUN_RESULTS = [['done', 'Finished it, no pain'], ['short', 'Cut it short or walked extra'], ['pain', 'Knee, shin or other pain']];
+const runText = ([run, walk, n]) => walk ? `${n} × (${run} min run, ${walk} min walk)` : `${run} min run, no walking`;
+function runProgress(k) {
+  let step = 1, clean = 0, prev = null, last = null;
+  const gap = to => { const n = prev ? Math.floor(daysBetween(prev, to) / RUN_GAP_DAYS) : 0; if (n > 0) { step = Math.max(1, step - n); clean = 0; } return n > 0; };
+  for (const w of priorWorkouts('cardio', k).reverse()) {
+    const e = (w.exercises || [])[0]; if (!e || e.skipped || !e.runResult || (e.machine && !RUN_ON.test(e.machine))) continue; // a day on the bike is not a run
+    gap(w.date); prev = w.date; last = e.runResult;
+    if (last === 'pain') { step = Math.max(1, step - 1); clean = 0; }
+    else if (last === 'short') clean = 0;
+    else if (!programInfo(w.date).deload && ++clean >= RUN_CLEAN && step < RUN_STEPS.length) { step++; clean = 0; } // shorter deload runs do not count
+  }
+  const eased = gap(k);
+  return { step, clean: Math.min(clean, RUN_CLEAN), last, eased, base: step === RUN_STEPS.length && clean >= RUN_CLEAN };
+}
 function cardioPlan(session, k) {
   const b = CARDIO[session]; if (!b) return undefined;
   const info = programInfo(k), { phase, deload } = info, ph = phase.n, c = { ...b };
@@ -1058,12 +1080,19 @@ function cardioPlan(session, k) {
   }
   // Run sessions (the program lists Outdoor Run for them) stay runs: no machine rotation, running cues instead.
   if (isRun) {
-    c.alts = [...new Set(['Treadmill', 'Outdoor Run', 'Track', ...(b.alts || [])])].filter(m => m !== b.recommended && !EXCLUDED_CARDIO.test(m));
+    c.alts = [...new Set(['Treadmill', 'Outdoor Run', 'Track', ...(b.alts || []), ...(b.type === 'Zone 2' ? ['Stationary Bike'] : [])])].filter(m => m !== b.recommended && !EXCLUDED_CARDIO.test(m));
     c.baseMachine = b.recommended; c.run = true;
     c.note = (b.type === 'HIIT'
       ? `Run intervals: run each work interval at a hard pace you could hold for about 800 m, then walk or jog easy. Build toward 800 m repeats. ${c.note}`
-      : `Easy run, ${Z2[0]}–${Z2[1]} bpm. Walk breaks are fine (for example 2 min run, 1 min walk) until you can run the whole time.`)
+      : `Easy run at a pace where you can still talk. Aim to average ${Z2[0]}–${Z2[1]} bpm; if it climbs, slow the running before you add walking. Outdoors, treadmill or track all count.`)
       + ' Short, quick steps; treadmill at 1% incline. If the outside of the knee starts to ache (IT band), walk the rest and note it.';
+    if (c.type === 'Zone 2') {
+      const pr = runProgress(k); let [run, walk, n] = RUN_STEPS[pr.step - 1];
+      if (pr.base) run = Math.max(run, b.duration); // past the first gate, the weekly plan sets the minutes
+      if (deload) { if (walk) n = Math.max(1, Math.round(n * DELOAD_KEEP)); else run = Math.round(run * DELOAD_KEEP); }
+      c.runPlan = { ...pr, text: runText([run, walk, n]) };
+      c.duration = RUN_WARMUP + n * (run + walk);
+    }
     if (deload) c.note = `Deload: shorter than usual. ${c.note}`;
     return c;
   }
@@ -1142,7 +1171,7 @@ function isDirty(id) {
 const didWorkout = (k, t) => { const w = workouts[`${k}_${t}`]; return !!w && !w.skipped; };
 const SKIP_REASONS = ['Rest / recovery', 'Sick or injured', 'Travel', 'No time', 'No equipment', 'Other'];
 function hasData(d) {
-  return d.exercises.some(e => e.skipped || (e.sets ? e.sets.some(s => num(s.r) !== null || num(s.v) !== null || num(s.w) !== null) : [e.duration, e.hr, e.distance, e.rounds, e.avgWatts, e.hrRec60].some(v => num(v) !== null))) || !!d.notes;
+  return d.exercises.some(e => e.skipped || (e.sets ? e.sets.some(s => num(s.r) !== null || num(s.v) !== null || num(s.w) !== null) : [e.duration, e.hr, e.distance, e.rounds, e.avgWatts, e.hrRec60, e.runStep].some(v => num(v) !== null))) || !!d.notes;
 }
 
 // ═══ History lookups + recommendations ══════════════════════════════
@@ -1409,6 +1438,15 @@ function cardioRec(session, k) {
       : last ? `Last time: ${last.rounds ?? '?'} rounds. ${rounds > (last.rounds ?? 0) ? `Add one round, up to ${c.maxRounds}.` : `Hold at the ${c.maxRounds}-round cap for this phase.`}`
       : `Start at ${c.rounds} rounds with a 5 min warm-up.`;
     return { duration:dur, rounds, hr:'160–185 bpm on efforts', why, last };
+  }
+  if (c.runPlan) {
+    const p = c.runPlan, of = `Step ${p.step} of ${RUN_STEPS.length}.`;
+    const why = deload ? 'Deload week: a shorter run at the same step. It does not count toward moving up.'
+      : p.eased ? `${of} It has been over 2 weeks since your last logged run, so this eases you back in.`
+      : p.last === 'pain' ? `${of} You logged pain last time, so this drops back. If it still hurts, use the bike today.`
+      : p.base ? 'You can run 30 minutes without walking. Log it under Ranger test readiness (Progress tab); the weekly plan builds from here.'
+      : `${of} ${p.clean} of ${RUN_CLEAN} finished runs at this step. ${p.step < RUN_STEPS.length ? `Next: ${runText(RUN_STEPS[p.step])}.` : 'This is the 30 minute goal.'}`;
+    return { duration:c.duration, hr:`${Z2[0]}–${Z2[1]} bpm average`, why, last };
   }
   const hr = last ? num(last.hr) : null;
   const why = deload ? `Deload week: ${c.duration} min at an easy Zone 2 pace.`
@@ -2121,6 +2159,7 @@ function cardioRow(ex, session, k) {
         <div><div class="field-label">Duration</div><div class="v">${rec.duration} min</div></div>
         <div><div class="field-label">Heart rate</div><div class="v">${rec.hr}</div></div>
         ${hiit ? `<div><div class="field-label">Rounds</div><div class="v">${rec.rounds}</div></div><div><div class="field-label">Protocol</div><div class="s">${esc(c.protocol)}</div></div>${c.targetAvgWatts && c.recommended === c.baseMachine ? `<div><div class="field-label">Target avg watts</div><div class="v">${c.targetAvgWatts} W</div></div>` : ''}` : ''}
+        ${c.runPlan ? `<div style="grid-column:1/-1"><div class="field-label">Run and walk</div><div class="v">${esc(c.runPlan.text)}</div><div class="s">After a ${RUN_WARMUP} min warm-up walk</div></div>` : ''}
         <div style="grid-column:1/-1"><div class="field-label">Note</div><div class="s">${esc(c.note)}</div></div>
       </div>
       <div class="rec"><div class="rec-title">Target today</div><div class="why" style="margin-top:0">${esc(rec.why)}</div>${lastStr ? `<div class="last">${esc(lastStr)}</div>` : ''}</div>
@@ -2135,6 +2174,9 @@ function cardioRow(ex, session, k) {
           <option value="${esc(c.recommended)}" ${ex.machine === c.recommended || !ex.machine ? 'selected' : ''}>★ ${esc(c.recommended)} (recommended)</option>
           ${c.alts.map(m => `<option value="${esc(m)}" ${ex.machine === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
         </select></label>
+        ${c.runPlan ? `<label class="full"><span class="field-label">How did the run go? (sets your next step)</span><select id="cRun" data-act="cf" data-f="runResult" ${dis}>
+          <option value="">Choose…</option>${RUN_RESULTS.map(([v, l]) => `<option value="${v}" ${ex.runResult === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select></label>` : ''}
         ${f('cDur','duration','Duration (min)', rec.duration, '1')}
         ${f('cHr','hr','Avg HR (bpm)', hiit ? '' : Z2[0] + '–' + Z2[1], '1')}
         ${f('cMax','maxhr','Max HR (bpm)', '', '1')}
@@ -2183,7 +2225,7 @@ function summaryOf(w) {
   }
   if (w.type === 'core') return `${w.exercises.filter(e => !e.skipped && e.sets.some(s => num(s.v) > 0)).length}/${w.exercises.length} exercises`;
   const e = w.exercises[0] || {};
-  return e.skipped ? 'Skipped' : `${e.planned} · ${e.duration ?? '?'} min${e.hr ? ` · ${e.hr} bpm` : ''}`;
+  return e.skipped ? 'Skipped' : `${e.planned} · ${e.duration ?? '?'} min${e.hr ? ` · ${e.hr} bpm` : ''}${e.runStep ? ` · run step ${e.runStep}` : ''}`;
 }
 function detailTable(w) {
   if (w.skipped) return `<div class="note">Whole workout skipped${w.skipReason ? ': ' + esc(w.skipReason) : ''}.</div>`;
@@ -2234,7 +2276,7 @@ function renderHistory() {
 }
 
 // ═══ CSV ════════════════════════════════════════════════════════════
-const CSV_HEAD = ['Date','Session','Type','Exercise','Planned Exercise','Skipped','Set','Weight','Reps','Value','Unit','Machine','Duration (min)','Avg HR (bpm)','Max HR (bpm)','Distance (mi)','Rounds','Speed/Level','Notes','Muscle Group','e1RM (lb)','PR','Work (s)','Rest (s)','Avg Watts','HR Recovery 60s','Workout Skipped','Skip Reason','Ref Weight (lb)','Ref Machine','Started At','Set Logged At','Rest Before Set (s)','Submitted At'];
+const CSV_HEAD = ['Date','Session','Type','Exercise','Planned Exercise','Skipped','Set','Weight','Reps','Value','Unit','Machine','Duration (min)','Avg HR (bpm)','Max HR (bpm)','Distance (mi)','Rounds','Speed/Level','Notes','Muscle Group','e1RM (lb)','PR','Work (s)','Rest (s)','Avg Watts','HR Recovery 60s','Workout Skipped','Skip Reason','Ref Weight (lb)','Ref Machine','Started At','Set Logged At','Rest Before Set (s)','Submitted At','Run Step','Run Result'];
 const cq = v => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const TYPE_ORDER = { lift:0, core:1, cardio:2 };
 // Timestamp columns: workout start, when this set was logged, seconds since the previous logged set of the same exercise, workout submit.
@@ -2245,7 +2287,7 @@ function workoutRows(list) {
     if (w.skipped) { rows.push([w.date, w.session, TYPES[w.type], '(whole workout)', '', 'Yes', '', '', '', '', '', '', '', '', '', '', '', '', w.notes, '', '', '', '', '', '', '', 'Yes', w.skipReason || '', '', '', ...timeCols(w)]); continue; }
     for (const e of w.exercises) {
       const base = [w.date, w.session, TYPES[w.type], e.name, e.planned, e.skipped ? 'Yes' : 'No'];
-      if (w.type === 'cardio') rows.push([...base, '', '', '', '', '', e.machine, e.duration, e.hr, e.maxhr, e.distance, e.rounds, e.level, w.notes, '', '', '', e.workSec, e.restSec, e.avgWatts, e.hrRec60, '', '', '', '', ...timeCols(w)]);
+      if (w.type === 'cardio') rows.push([...base, '', '', '', '', '', e.machine, e.duration, e.hr, e.maxhr, e.distance, e.rounds, e.level, w.notes, '', '', '', e.workSec, e.restSec, e.avgWatts, e.hrRec60, '', '', '', '', ...timeCols(w), e.runStep ?? '', (RUN_RESULTS.find(x => x[0] === e.runResult) || [])[1] || '']);
       else {
         const mg = w.type === 'lift' ? musclesOf(e.name).join(' / ') : 'Core';
         const prior = w.type === 'lift' && !e.skipped ? bestBefore(e.name, w.date) : null;
@@ -2321,7 +2363,10 @@ main.addEventListener('input', e => {
     touch();
   } else if (act === 'cf') {
     const ex = curDraft().exercises[0]; const f = t.dataset.f;
-    ex[f] = (f === 'machine' || f === 'level') ? t.value : num(t.value);
+    if (f === 'runResult') { // keep the step it was run at, so the log and the Sheet show what was attempted
+      const p = cardioPlan(curDraft().session, keyOf(selected)).runPlan;
+      if (t.value && p) Object.assign(ex, { runResult: t.value, runStep: p.step }); else { delete ex.runResult; delete ex.runStep; }
+    } else ex[f] = (f === 'machine' || f === 'level') ? t.value : num(t.value);
     const cw = document.getElementById('cardioWarn'), wl = cardioWarnings(ex);
     if (cw) { cw.hidden = !wl.length; cw.innerHTML = wl.map(x => esc(x.msg)).join('<br>'); }
     touch();
@@ -2350,7 +2395,7 @@ main.addEventListener('change', e => {
   if (act === 'skip') {
     const ex = curDraft().exercises[+t.dataset.i];
     ex.skipped = t.checked;
-    if (tab === 'cardio') { if (t.checked) Object.assign(ex, { duration:0, hr:0, maxhr:0, distance:0, rounds:0 }); else Object.assign(ex, { duration:null, hr:null, maxhr:null, distance:null, rounds:null }); }
+    if (tab === 'cardio') { if (t.checked) { Object.assign(ex, { duration:0, hr:0, maxhr:0, distance:0, rounds:0 }); delete ex.runResult; delete ex.runStep; } else Object.assign(ex, { duration:null, hr:null, maxhr:null, distance:null, rounds:null }); }
     else ex.sets = ex.sets.map(() => t.checked ? (tab === 'lift' ? { w:0, r:0 } : { v:0, w:0 }) : (tab === 'lift' ? { w:null, r:null } : { v:null, w:null }));
     touch(); renderNow();
   } else if (act === 'session') {
@@ -2360,7 +2405,7 @@ main.addEventListener('change', e => {
     ['lift','core','cardio'].forEach(ty => { const id = `${k}_${ty}`; if (drafts[id] && !hasData(drafts[id])) delete drafts[id]; });
     openPicker = null; renderCalendar(); renderNow();
   } else if (act === 'hf') { hf[t.dataset.f] = t.value; hf.limit = 60; refreshHistoryList(); }
-  else if (act === 'cf' && t.tagName === 'SELECT') { curDraft().exercises[0].machine = t.value; touch(); }
+  else if (act === 'cf' && t.dataset.f === 'machine') { curDraft().exercises[0].machine = t.value; touch(); }
   else if (act === 'machine') {
     const i = +t.dataset.i, ex = curDraft().exercises[i];
     if (t.value === '__add') { machEdit = { i, mode:'add' }; renderNow(); document.getElementById('mf-name')?.focus({ preventScroll:true }); return; }

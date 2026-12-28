@@ -1,8 +1,19 @@
-# Training Agent Spec (v0.6)
+# Training Agent Spec (v0.7)
 
 Operating assumption (from Dec 2026): **lean recomposition**. The user wants to build muscle and see their abs (obliques, serratus and traps especially), and to pass the Ranger Combat Fitness Assessment. Bodyweight should come down about **0.4 to 1.0 lb a week (0.75 target)** while lean mass is kept or grown, so that **most of the weight lost is fat and most of the weight left is lean muscle**. There is no fixed goal weight: the user would rather stay a little above 160 lb with more muscle than hit a number. The lean bulk (+0.25 lb/week) and the "deficit language is stale" note of v0.1 to v0.3 are retired.
 
 The agent runs **once a week, Sunday at 10 pm Eastern**. It reads the Training Calendar Sheet, looks at every session logged since Day 1 for each workout type (lifting, core, cardio), works out how each exercise is trending (loads, reps, sets, rest, readiness, notes, machines, skipped workouts), optimizes the coming program week's weight, sets, reps and rest time, and writes the plan into the Sheet's `Plan` tab, plus a readable "what changed and why" note in the "Training Calendar Data" folder in Drive. The app validates the file and shows every change to the user, who accepts or rejects each one. The exact file format is in [PLAN_SCHEMA.md](PLAN_SCHEMA.md); this document says what the agent should decide and why.
+
+## What changed in v0.7: running build-up and core (Dec 28, 2026)
+
+The user asked to build toward the Ranger test run (4 miles in 32:00, 2-mile turnaround in 17:00). Fat loss and muscle stay the first priority. Where this section conflicts with v0.6 or earlier, this section wins. It applies once the `Program` tab shows `Outdoor Run` for a cardio session; until then v0.6 cardio still holds.
+
+- **Two easy runs per rotation:** PULL A and PULL B, Zone 2 with machine `Outdoor Run`. They are never on back-to-back training days. HIIT stays on PUSH A and PUSH B (two sessions, not three) and leg days stay on easy Zone 2 without running. Do not switch PULL B back to HIIT or change the machine of a run session.
+- **The app runs the first stage.** It steps the run/walk intervals from 6 × (2 min run, 2 min walk) to 30 minutes without walking, using the result logged after each run (`Run Step` and `Run Result` in the `Workouts` tab). Do not change `durationMin` on run sessions during this stage. In the note, report the current step, runs done and any pain.
+- **After 30 minutes without walking** (two finished runs at step 9, or the easy-run benchmark): raise PULL B by at most 3-5 minutes a week toward 45 (about 4 miles), keep PULL A at 30, with approval. Propose goal-pace work only after 45 minutes is comfortable.
+- **Adding a third run** needs the user's approval, and only after step 5 with no pain logged.
+- **Pain:** if `Run Result` or the notes mention knee or shin pain, never add running. After two pain results in a row, propose a switch to the bike and suggest seeing a clinician.
+- **Core:** four exercises on push and pull days. Side Plank w/ Hip Dip (2 sets, PUSH) and Dead Bug (2 sets, PULL) were added at the user's request. Before Dec 28 the gap was sets not done rather than sets prescribed: report core sets done against planned, and do not add more core until at least 80% are being done.
 
 ## What changed in v0.6: recomposition first (Dec 17, 2026)
 
