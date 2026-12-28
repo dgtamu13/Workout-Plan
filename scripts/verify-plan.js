@@ -551,6 +551,71 @@ check('Progress is the first tab and the default on open', () => {
   assert.ok(/\nlet tab = 'progress';/.test(html));
 });
 
+console.log('Custom workouts');
+vm.runInContext(html.match(/^const restSecs = .*$/m)[0], ctx); // lives with the rest timer, below the part loaded here
+const custom = (k, src) => run(`customs[${J(k)}] = { ...cleanCustom({ date:${J(k)}, from:'', lift:[], core:[], cardio:null, ...${src} }), at:'t1' }; customs[${J(k)}]`);
+const clearCustom = () => run('customs = {}; drafts = {}; workouts = {}; sessOverride = {}');
+check('A copy of every session carries its lifts, core and cardio; the day becomes CUSTOM', () => {
+  const k = D(6); assert.strictEqual(run(`sessionFor(${J(k)})`), 'REST');
+  for (const s of run('SESSIONS')) {
+    const c = custom(k, `copyCustom(${J(s)}, ${J(k)})`);
+    assert.deepStrictEqual(rows('CUSTOM', k).map(r => [r[0], r[3]]), run(`LIFTING[${J(s)}]`).map(r => [r[0], r[3]]), s);
+    assert.deepStrictEqual(run(`coreRows('CUSTOM', ${J(k)})`).map(r => [r[0], r[1]]), run(`CORE[${J(s)}]`).map(r => [r[0], r[1]]), s);
+    assert.deepStrictEqual(run(`coreRows('CUSTOM', ${J(k)}).map(r => coreSpec(r[2]))`), run(`CORE[${J(s)}].map(r => coreSpec(r[2]))`), s);
+    assert.strictEqual(run(`cardioPlan('CUSTOM', ${J(k)})`).type, run(`CARDIO[${J(s)}]`).type, s);
+    assert.ok(c.lift.every(e => e.src === s));
+  }
+  assert.strictEqual(run(`sessionFor(${J(k)})`), 'CUSTOM');
+  assert.strictEqual(run(`sessionFor(${J(D(5))})`), 'LEGS B');
+  clearCustom();
+});
+check('Copied lifts take targets from the session they came from, and logging them does not move that session', () => {
+  const k = D(6), name = run("LIFTING['PULL B'][0][0]");
+  logLift(D(4), name, sets(200, [3, 3, 3, 3]));
+  custom(k, `copyCustom('PULL B', ${J(k)})`);
+  const own = run(`liftRec(${J(name)}, liftRows('CUSTOM', ${J(k)})[0], 'CUSTOM', ${J(k)})`), plan = run(`liftRec(${J(name)}, liftRows('PULL B', ${J(k)})[0], 'PULL B', ${J(k)})`);
+  assert.deepStrictEqual(own.targets, plan.targets); assert.strictEqual(own.targets[0].w, 200);
+  const next = D(11), before = run(`liftRec(${J(name)}, liftRows('PULL B', ${J(next)})[0], 'PULL B', ${J(next)})`).targets;
+  logLift(k, name, sets(100, [12, 12]), 'CUSTOM');
+  assert.deepStrictEqual(run(`liftRec(${J(name)}, liftRows('PULL B', ${J(next)})[0], 'PULL B', ${J(next)})`).targets, before);
+  clearCustom();
+});
+check('From scratch: typed numbers are used as they are, also in a deload week, and out-of-range ones are fixed', () => {
+  const k = addDays(weekStart(8), 6); assert.strictEqual(info(k).deload, true);
+  custom(k, `{ lift:[{ ...newLift('My Odd Lift', ${J(k)}), sets:5, lo:12, hi:6 }], core:[newCore('Plank Test', ${J(k)})], cardio:{ type:'HIIT', machine:'Rower', duration:null, rounds:12, workSec:20, restSec:40 } }`);
+  assert.deepStrictEqual(rows('CUSTOM', k)[0].slice(0, 5), ['My Odd Lift', 'RIR 1–2', '5', '6–12', '90 sec']);
+  assert.strictEqual(run(`coreRows('CUSTOM', ${J(k)})`)[0][2], '30–45 sec');
+  const c = run(`cardioPlan('CUSTOM', ${J(k)})`), r = run(`cardioRec('CUSTOM', ${J(k)})`);
+  assert.deepStrictEqual([c.rounds, c.recommended, r.rounds, r.duration], [12, 'Rower', 12, 17]);
+  assert.deepStrictEqual(run(`protocolSecs(cardioPlan('CUSTOM', ${J(k)}).protocol)`), { work: 20, rest: 40 });
+  clearCustom();
+});
+check('A custom outdoor run follows the run/walk steps', () => {
+  const k = D(6); custom(k, `{ cardio:{ type:'Zone 2', machine:'Outdoor Run', duration:30, rounds:8, workSec:30, restSec:30 } }`);
+  assert.strictEqual(run(`cardioPlan('CUSTOM', ${J(k)})`).runPlan.step, 1);
+  assert.strictEqual(run(`cardioPlan('CUSTOM', ${J(k)})`).recommended, 'Outdoor Run');
+  clearCustom();
+});
+check('Editing keeps typed sets, adds blank ones and drops only blank ones', () => {
+  const k = D(6); custom(k, `{ lift:[newLift('A', ${J(k)}), newLift('B', ${J(k)})] }`);
+  run(`globalThis.old = buildDraft('lift', ${J(k)}, 'CUSTOM'); old.notes = 'n'; old.exercises[0].sets[0] = { w:50, r:10 };`);
+  custom(k, `{ lift:[{ ...newLift('C', ${J(k)}) }, { ...newLift('A', ${J(k)}), sets:4 }] }`);
+  let d = run(`mergeDraft(old, buildDraft('lift', ${J(k)}, 'CUSTOM'))`);
+  assert.deepStrictEqual(d.exercises.map(e => [e.name, e.sets.length]), [['C', 3], ['A', 4]]);
+  assert.deepStrictEqual([d.exercises[1].sets[0], d.notes], [{ w: 50, r: 10 }, 'n']);
+  custom(k, `{ lift:[{ ...newLift('A', ${J(k)}), sets:1 }] }`);
+  d = run(`mergeDraft(old, buildDraft('lift', ${J(k)}, 'CUSTOM'))`);
+  assert.deepStrictEqual(d.exercises[0].sets, [{ w: 50, r: 10 }]);
+  clearCustom();
+});
+check('A logged custom workout still opens when its plan has not synced', () => {
+  const k = D(6); logLift(k, 'My Odd Lift', sets(50, [10, 10]), 'CUSTOM');
+  assert.strictEqual(run(`sessionFor(${J(k)})`), 'CUSTOM');
+  assert.strictEqual(rows('CUSTOM', k)[0][0], 'My Odd Lift');
+  assert.strictEqual(run(`cardioPlan('CUSTOM', ${J(k)})`), undefined);
+  clearCustom();
+});
+
 console.log('Milestones');
 check('Milestone table matches the plan', () => {
   assert.deepStrictEqual(run('MILESTONES').map(m => [m['Barbell Bench Press'], m['Back Squat'], m['Conventional Deadlift'], m['Standing OHP']]),

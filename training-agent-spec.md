@@ -169,6 +169,7 @@ The agent reads the "Training Calendar" Sheet in the "Training Calendar Data" fo
 | Tab | Use |
 |---|---|
 | `Workouts` | Sets, weights, reps, cardio fields (stalls, double progression, HIIT output). For lifts, `Weight` is the number read off the machine in its own unit (`Unit` = `lb×reps`, `kg×reps` or `plate×reps`), `Machine` names it, and `Ref Weight (lb)` is the same load converted to the exercise's reference machine (`Ref Machine`). `e1RM (lb)` is in reference pounds. |
+| `Workouts`, session `CUSTOM` | A workout the user built for that day, usually a rest day. Count its sets toward weekly muscle volume, fatigue and recovery, and its cardio toward the week's cardio. Do not judge a program session's progress or stall from it, do not count it as a planned session in adherence, and never use `CUSTOM` as a session name in the plan. |
 | `Machines` | One row per exercise and machine it was logged on: unit, plate weight, `Ref lb per unit` (the conversion factor), how it was calibrated (`reference`, `manual`, `auto` from N switches, or `uncalibrated`), the reference machine, sessions and last use. |
 | `Body` | Bodyweight for the 7-day average. |
 | `Body` extras | The `Steps` column is the day's step total (goal 8,000-10,000). |
