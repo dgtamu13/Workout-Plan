@@ -225,6 +225,26 @@ input::placeholder, textarea::placeholder { color:var(--fg3); }
 .finder { position:fixed; inset:0; z-index:90; background:var(--bg); overflow:auto; padding:16px 16px calc(24px + env(safe-area-inset-bottom, 0px)); max-width:640px; margin:0 auto; }
 .rest-card .rest-step { margin:10px 0; line-height:1.5; }
 .rest-card ul { margin:6px 0 0 18px; padding:0; }
+.cust-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; border:1px solid var(--border); border-left:3px solid var(--green); border-radius:8px; background:var(--surf); padding:8px 12px; margin-bottom:12px; font-size:.82rem; }
+.cust-bar .mini { flex:none; white-space:nowrap; }
+.cb { scroll-margin-top:60px; }
+#cb-core .cb-fields { grid-template-columns:repeat(3, minmax(0,1fr)) minmax(0,1.9fr); }
+.cb-from { display:grid; gap:4px; margin-bottom:10px; }
+.cb-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
+.cb-head h3 { margin:0; }
+.cb-head select { max-width:150px; min-width:0; }
+.cb-row { border-top:1px solid var(--border); padding:10px 0; }
+.cb-name { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+.cb-name b { flex:1; min-width:0; font-size:.88rem; }
+.cb-fields { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; align-items:end; }
+.cb-fields.wide { grid-template-columns:repeat(2, minmax(0,1fr)); margin-bottom:8px; }
+.cb-fields label { display:grid; gap:4px; min-width:0; }
+.cb-fields .field-label { letter-spacing:.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cb-fields input, .cb-fields select { width:100%; min-width:0; padding:7px 8px; }
+.cb-add { border-top:1px solid var(--border); padding-top:10px; }
+.cb-add input { width:100%; }
+.cb-hits { display:flex; flex-direction:column; }
+.cb-hits .opt:disabled { opacity:.5; cursor:default; }
 .rest-card li { margin:3px 0; }
 .fd-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
 .fd-head h3 { margin:0; }
@@ -648,6 +668,7 @@ body.resting .main { padding-bottom:120px; }
       <span><i class="dot" style="color:var(--push)"></i>Push</span>
       <span><i class="dot" style="color:var(--pull)"></i>Pull</span>
       <span><i class="dot" style="color:var(--legs)"></i>Legs</span>
+      <span><i class="dot" style="color:var(--green)"></i>Custom</span>
       <span><i class="dot done" style="color:var(--fg2)"></i>Submitted</span>
     </div>
   </div>
@@ -800,7 +821,7 @@ function buildLib(map) {
 }
 const LIFT_LIB = buildLib(LIFT_ALTS), CORE_LIB = buildLib(CORE_ALTS);
 
-const COLOR = { 'PUSH A':'var(--push)','PUSH B':'var(--push)','PULL A':'var(--pull)','PULL B':'var(--pull)','LEGS A':'var(--legs)','LEGS B':'var(--legs)','REST':'var(--fg3)' };
+const COLOR = { 'PUSH A':'var(--push)','PUSH B':'var(--push)','PULL A':'var(--pull)','PULL B':'var(--pull)','LEGS A':'var(--legs)','LEGS B':'var(--legs)','REST':'var(--fg3)','CUSTOM':'var(--green)' };
 const TAGCLS = { 'Tempo 2011':'tempo','Tempo 3010':'tempo','Drop Set':'drop','Pause':'pause','Rest-Pause':'drop','Superset':'tempo','Wave 5/4/3':'pause','Deload':'pause' };
 
 // ═══ Helpers ════════════════════════════════════════════════════════
@@ -962,6 +983,9 @@ let sessionStart = null;
 let _clockIv = null;
 let swapMemory = {};
 let fatigueLog = {};
+const CUSTOM_LS = 'tc-custom-v1', CUSTOM_EDIT_LS = 'tc-custom-edit-v1';
+let customs = {};      // dateKey -> a workout you built for that day (see "Custom workouts"); synced as the `customs` collection
+let custEdit = null;   // the workout open in the builder (same shape), kept on the device until it is saved or cancelled
 let appliedPlans = {}; // applied-plans collection: id -> record of what was accepted and rejected from each next-week-plan.json
 const LS = { w:'derek-tc-workouts-v3', d:'derek-tc-drafts-v3', s:'derek-tc-sess-v2', swaps:'derek-tc-swaps', fatigue:'derek-tc-fatigue', applied:'derek-tc-applied-plans-v1',
   body:'derek-tc-body-v1', meals:'derek-tc-meals-v1', foods:'derek-tc-foods-v1', plan:'derek-tc-plan-v1', bench:'derek-tc-benchmarks-v1' };
@@ -976,6 +1000,7 @@ const saveFolds = () => lsSet(FOLDS_KEY, [...foldClosed]);
 const isFolded = key => isEx(key) ? !openEx.has(key) : foldClosed.has(key);
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 workouts = lsGet(LS.w, {}); drafts = lsGet(LS.d, {}); sessOverride = lsGet(LS.s, {});
+customs = lsGet(CUSTOM_LS, {}); custEdit = lsGet(CUSTOM_EDIT_LS, null);
 swapMemory = lsGet(LS.swaps, {}); fatigueLog = lsGet(LS.fatigue, {}); appliedPlans = lsGet(LS.applied, {});
 const cachedProgram = lsGet(PROGRAM_LS, null); if (cachedProgram) applyProgram(upgradeProgram(cachedProgram));
 const SCHED_LS = 'derek-tc-schedule-v1';
@@ -993,6 +1018,7 @@ const isWave = p => /^Wave/.test(p[1]);
 // Stamped on drafts and workouts: plan code and the program (source letter + version) that built them.
 const planVer = () => `${PLAN_VER}:${ProgramLib.tag(PROGRAM)}`;
 function liftRows(session, k) {
+  if (session === CUSTOM) return customLiftRows(k);
   const base = LIFTING[session]; if (!base) return undefined;
   const { phase, deload } = programInfo(k), ph = phase.n, strength = isStrength(session);
   const pairs = (ph === 2 || ph === 3) && !deload && !strength ? (SUPERSETS[session] || []) : [];
@@ -1016,6 +1042,7 @@ function liftRows(session, k) {
   });
 }
 function coreRows(session, k) {
+  if (session === CUSTOM) return customCoreRows(k);
   const base = CORE[session]; if (!base) return undefined;
   return programInfo(k).deload ? base.map(([n, s, t]) => [n, String(deloadSets(+s)), t]) : base;
 }
@@ -1063,17 +1090,17 @@ function runProgress(k) {
   return { step, clean: Math.min(clean, RUN_CLEAN), last, eased, base: step === RUN_STEPS.length && clean >= RUN_CLEAN };
 }
 function cardioPlan(session, k) {
-  const b = CARDIO[session]; if (!b) return undefined;
+  const own = session === CUSTOM, b = own ? customCardio(k) : CARDIO[session]; if (!b) return undefined;
   const info = programInfo(k), { phase, deload } = info, ph = phase.n, c = { ...b };
   const isRun = [b.recommended, ...(b.alts || [])].includes('Outdoor Run');
   if (c.type === 'HIIT') {
     c.maxRounds = (ph === 2 || ph === 3) && session === 'PUSH A' ? b.rounds + 2 : b.rounds;
     c.baseRounds = b.rounds;
-    c.rounds = deload ? deloadSets(c.baseRounds) : c.baseRounds;
+    c.rounds = deload && !own ? deloadSets(c.baseRounds) : c.baseRounds;
     if (deload) c.maxRounds = c.rounds;
     c.duration = hiitMinutes(c.rounds, c);
-    if (ph === 1) c.note = `About 80% effort. ${b.note}`;
-  } else {
+    if (ph === 1 && !own) c.note = `About 80% effort. ${b.note}`;
+  } else if (!own) {
     if (!isRun && ph === 3 && session === 'LEGS A') c.duration = 35; // phase durations of the original program; runs progress through the weekly plan
     if (!isRun && ph === 4) c.duration = 30;
     if (deload) c.duration = Math.round(c.duration * DELOAD_KEEP);
@@ -1093,9 +1120,10 @@ function cardioPlan(session, k) {
       c.runPlan = { ...pr, text: runText([run, walk, n]) };
       c.duration = RUN_WARMUP + n * (run + walk);
     }
-    if (deload) c.note = `Deload: shorter than usual. ${c.note}`;
+    if (deload && !(own && c.type === 'HIIT')) c.note = `Deload: shorter than usual. ${c.note}`;
     return c;
   }
+  if (own) { c.baseMachine = b.recommended; return c; } // your own numbers: no machine rotation, phase or deload changes
   const modes = CARDIO_MODES[b.type] || [];
   const pool = [...new Set([b.recommended, ...modes.map(m => m[0]), ...(b.alts || [])])].filter(m => !EXCLUDED_CARDIO.test(m));
   const pick = pool[Math.floor((Math.max(1, info.week) - 1) / CARDIO_BLOCK_WEEKS) % pool.length] || b.recommended;
@@ -1105,6 +1133,95 @@ function cardioPlan(session, k) {
   if (c.type === 'HIIT' && pick !== c.baseMachine) c.note += ' New machine: your first week on it sets a fresh watts baseline (watts are only compared on the same machine).';
   if (deload) c.note = `Deload: shorter than usual. ${c.note}`;
   return c;
+}
+
+// ═══ Custom workouts ════════════════════════════════════════════════
+// A workout you build yourself for one day, from scratch or from a copy of a program session or an earlier custom workout.
+//   customs[date] = { date, at, from, lift:[{ name, sets, lo, hi, side, rest (sec), method, cue, kind, src }],
+//                     core:[{ name, sets, lo, hi, unit, side }], cardio: null | { type, machine, duration, rounds, workSec, restSec } }
+// src is the program session a lift was copied from: its targets come from that session's history. The day's session is then 'CUSTOM', and
+// liftRows, coreRows and cardioPlan return these rows, so logging, targets, timers, PRs, History and the Sheet work as on any other day.
+const CUSTOM = 'CUSTOM';
+const spanOf = (lo, hi) => hi > lo ? `${lo}–${hi}` : `${lo}`;
+const customReps = e => spanOf(e.lo, e.hi) + (e.side || '');
+const customTarget = e => `${spanOf(e.lo, e.hi)}${e.unit === 'reps' ? (e.side ? '' : ' reps') : ' ' + e.unit}${e.side ? '/side' : ''}`;
+// The day's custom workout. When only its log is here (the plan was made on a device that has not synced), it is rebuilt from the log.
+function customOf(k) {
+  if (customs[k]) return customs[k];
+  const w = t => { const x = workouts[`${k}_${t}`]; return x && x.session === CUSTOM ? x.exercises : []; };
+  const lift = w('lift').map(e => ({ name:e.planned, sets:e.sets.length, lo:8, hi:12, side:'', rest:90, method:'RIR 1–2', cue:'', kind:'I', src:'' }));
+  const core = w('core').map(e => ({ name:e.planned, sets:e.sets.length, lo:10, hi:12, unit:e.unit || 'reps', side:false }));
+  const c = w('cardio')[0];
+  const cardio = c ? { type:c.planned, machine:c.machine || 'Stationary Bike', duration:num(c.duration) || 30, rounds:num(c.rounds) || 8, workSec:num(c.workSec) || 30, restSec:num(c.restSec) || 30 } : null;
+  return lift.length || core.length || cardio ? { date:k, at:'', from:'', lift, core, cardio } : null;
+}
+const customHas = (doc, type) => !!doc && (type === 'cardio' ? !!doc.cardio : doc[type].length > 0);
+const customLiftRows = k => (customOf(k)?.lift || []).map(e => [e.name, e.method || 'RIR 1–2', String(e.sets), customReps(e), `${e.rest} sec`, e.cue || '', e.kind || 'I']);
+const customCoreRows = k => (customOf(k)?.core || []).map(e => [e.name, String(e.sets), customTarget(e)]);
+// The session whose history sets a lift's targets: the day's own session, or for a custom workout the one the lift was copied from ('' = any).
+const targetSession = (session, k, planned) => session !== CUSTOM ? session : customOf(k)?.lift.find(e => e.name === planned)?.src || '';
+const CUSTOM_MACHINES = type => [...CARDIO_MODES[type].map(m => m[0]), 'Outdoor Run'];
+function customCardio(k) {
+  const c = customOf(k)?.cardio; if (!c) return undefined;
+  const cue = (CARDIO_MODES[c.type].find(m => m[0] === c.machine) || [])[1] || '', hiit = c.type === 'HIIT';
+  return { type:c.type, own:true, recommended:c.machine, alts:CUSTOM_MACHINES(c.type).filter(m => m !== c.machine && m !== 'Outdoor Run'),
+    ...(hiit ? { rounds:c.rounds, maxRounds:c.rounds, workSec:c.workSec, restSec:c.restSec, protocol:`${c.workSec} sec on / ${c.restSec} sec off` } : { duration:c.duration }),
+    note:`${cue} ${hiit ? 'Hard but repeatable efforts, easy between.' : `Steady, able to talk in full sentences; hold ${Z2[0]}–${Z2[1]} bpm.`}`.trim() };
+}
+// Copies of a program session's parts as custom rows. Lifts take the sets planned for that date (so a deload week stays lighter) and any
+// swap you made for that session.
+function copyLift(session, k) {
+  const now = liftRows(session, k), seen = new Set();
+  return LIFTING[session].map(([n, method, sets, reps, rest, cue, kind], i) => {
+    const [lo, hi] = range(reps), dl = now[i][1] === 'Deload';
+    return { name:swapMemory[`${session}:${n}`] || n, sets:isWave(now[i]) ? +sets : +now[i][2], lo, hi, side:(reps.match(/\/\s*\w+/) || [''])[0], rest:restSecs(rest), method:dl ? 'Deload' : method, cue, kind, src:session };
+  }).filter(e => !seen.has(e.name) && seen.add(e.name));
+}
+const copyCore = (session, k) => coreRows(session, k).map(([name, sets, t]) => { const { lo, hi, unit, side } = coreSpec(t); return { name, sets:+sets, lo, hi, unit, side }; });
+function copyCardio(session, k) {
+  const c = cardioPlan(session, k);
+  return { type:c.type, machine:c.recommended, duration:c.type === 'HIIT' ? 30 : c.duration, rounds:c.rounds || 8, workSec:c.workSec || 30, restSec:c.restSec || 30 };
+}
+// from: a program session, 'c:<date>' for an earlier custom workout, or '' for a blank one.
+function copyCustom(from, k) {
+  if (SESSIONS.includes(from)) return { lift:copyLift(from, k), core:copyCore(from, k), cardio:copyCardio(from, k) };
+  const c = /^c:/.test(from) && customOf(from.slice(2));
+  return c ? clone({ lift:c.lift, core:c.core, cardio:c.cardio }) : { lift:[], core:[], cardio:null };
+}
+// Defaults for an exercise added by name: its program row when it has one, else a plain 3 × 8–12 (core: 3 × 10–12, or 30–45 sec for holds).
+function newLift(name, k) {
+  for (const s of SESSIONS) { const e = copyLift(s, k).find(x => x.name === name); if (e) return e; }
+  return { name, sets:3, lo:8, hi:12, side:'', rest:90, method:'RIR 1–2', cue:'', kind:'I', src:'' };
+}
+function newCore(name, k) {
+  for (const s of SESSIONS) { const e = copyCore(s, k).find(x => x.name === name); if (e) return e; }
+  const hold = /plank|hold|stretch|carry|body saw/i.test(name);
+  return { name, sets:3, lo:hold ? 30 : 10, hi:hold ? 45 : 12, unit:hold ? 'sec' : 'reps', side:/side|single|suitcase|copenhagen|pallof|woodchop|rotation|twist|bird dog/i.test(name) };
+}
+// Cleans up what was typed in the builder: whole numbers inside sane limits, and ranges the right way round.
+function cleanCustom(doc) {
+  const n = (v, lo, hi, d) => { const x = Math.round(num(v) ?? d); return Math.min(hi, Math.max(lo, x)); };
+  const span = (e, max) => { const a = n(e.lo, 1, max, num(e.hi) ?? 10), b = n(e.hi, 1, max, a); return { lo:Math.min(a, b), hi:Math.max(a, b) }; };
+  const c = doc.cardio;
+  return { ...doc, lift:doc.lift.map(e => ({ ...e, sets:n(e.sets, 1, 12, 3), ...span(e, 100), rest:n(e.rest, 15, 600, 90) })),
+    core:doc.core.map(e => ({ ...e, sets:n(e.sets, 1, 12, 3), ...span(e, 600) })),
+    cardio:c && { ...c, duration:n(c.duration, 1, 240, 30), rounds:n(c.rounds, 1, 40, 8), workSec:n(c.workSec, 5, 600, 30), restSec:n(c.restSec, 5, 600, 30) } };
+}
+// A draft rebuilt after its workout was edited: sets already typed stay with their exercise, and blank sets follow the new count.
+function mergeDraft(old, fresh) {
+  if (!old || old.session !== CUSTOM) return fresh;
+  const typed = s => [s.w, s.r, s.v].some(v => num(v) !== null);
+  const exercises = fresh.exercises.map(e => {
+    const o = old.exercises.find(x => x.planned === e.planned);
+    if (!o || !hasData({ exercises:[o] })) return e;
+    const { superset, ...keep } = o;
+    if (!o.sets) return keep;
+    const sets = o.sets.slice();
+    while (sets.length < e.sets.length) sets.push(e.sets[sets.length]);
+    while (sets.length > e.sets.length && !typed(sets[sets.length - 1])) sets.pop();
+    return { ...keep, ...(e.unit ? { unit:e.unit } : {}), sets };
+  });
+  return { ...old, exercises, ver:fresh.ver };
 }
 
 // ═══ HIIT detail fields, warnings and the watts series ══════════════
@@ -1138,22 +1255,25 @@ const PLAN_VER = 8; // bump when the plan tables change so untouched drafts rebu
 function sessionFor(k) {
   if (sessOverride[k]) return sessOverride[k];
   for (const t of ['lift','core','cardio']) if (workouts[`${k}_${t}`]?.session) return workouts[`${k}_${t}`].session;
+  if (customs[k]) return CUSTOM;
   return plannedSession(fromKey(k));
 }
 
+// A draft with nothing typed in it is rebuilt when this changes: the plan code, the program, or the day's custom workout.
+const draftVer = (session, k) => session === CUSTOM ? `${planVer()}:${customs[k]?.at || ''}` : planVer();
 function buildDraft(type, k, session) {
-  const base = { date:k, type, session, notes:'', exercises:[], ver:planVer() };
+  const base = { date:k, type, session, notes:'', exercises:[], ver:draftVer(session, k) };
   if (!session || session === 'REST') return base;
   if (type === 'lift') base.exercises = liftRows(session, k).map(([n,,s]) => { const swapKey = `${session}:${n}`; const name = swapMemory[swapKey] || n; return { planned:n, name, skipped:false, sets:Array.from({length:+s}, () => ({ w:null, r:null })) }; });
   if (type === 'core') base.exercises = coreRows(session, k).map(([n,s,t]) => ({ planned:n, name:n, skipped:false, unit:coreSpec(t).unit, sets:Array.from({length:+s}, () => ({ v:null, w:null })) }));
-  if (type === 'cardio') { const c = cardioPlan(session, k); const ps = c.type === 'HIIT' ? (protocolSecs(c.protocol) || {}) : null; base.exercises = [{ planned:c.type, name:c.type, machine:c.recommended, skipped:false, duration:null, hr:null, maxhr:null, distance:null, rounds:null, level:'', ...(ps ? { workSec:ps.work ?? null, restSec:ps.rest ?? null, avgWatts:null, hrRec60:null } : {}) }]; }
+  if (type === 'cardio') { const c = cardioPlan(session, k); if (!c) return base; const ps = c.type === 'HIIT' ? (protocolSecs(c.protocol) || {}) : null; base.exercises = [{ planned:c.type, name:c.type, machine:c.recommended, skipped:false, duration:null, hr:null, maxhr:null, distance:null, rounds:null, level:'', ...(ps ? { workSec:ps.work ?? null, restSec:ps.rest ?? null, avgWatts:null, hrRec60:null } : {}) }]; }
   return base;
 }
 
 function getDraft(type) {
   const k = keyOf(selected), id = `${k}_${type}`, session = sessionFor(k);
   const d = drafts[id];
-  if (d && d.session === session && (d.ver === planVer() || hasData(d) || workouts[id])) return d;
+  if (d && d.session === session && (d.ver === draftVer(session, k) || hasData(d) || workouts[id])) return d;
   // Sets already typed for another session (the schedule moved this day): keep them and show that session.
   if (d && d.session !== session && hasData(d) && !sessOverride[k] && SESSIONS.includes(d.session)) { sessOverride[k] = d.session; lsSet(LS.s, sessOverride); return d; }
   const w = workouts[id];
@@ -1295,6 +1415,7 @@ function firstSession(name, p, session, k, lo, hi, n) {
 }
 // machine: the id the lift is done on today (default: the machine it was last logged on). Targets come back in that machine's units.
 function liftRec(name, p, session, k, machine) {
+  session = targetSession(session, k, p[0]);
   const mc = machineCtx(name, machine === undefined ? lastMachine(name, k) : machine);
   const incLb = liftInc(session, name);
   mc.inc = mc.c ? (mc.c === 1 && mc.U === 'lb' ? incLb : Math.max(mc.step, mc.R(incLb / mc.c))) : incLb;
@@ -1431,6 +1552,9 @@ function cardioRec(session, k) {
     const e = w.exercises[0];
     if (e && e.planned === c.type && !e.skipped && num(e.duration) > 0) { last = { date:w.date, ...e }; break; }
   }
+  if (c.own && !c.runPlan) return c.type === 'HIIT'
+    ? { duration:c.duration, rounds:c.rounds, hr:'160–185 bpm on efforts', why:`Your workout: ${c.rounds} rounds with a 5 min warm-up.`, last }
+    : { duration:c.duration, hr:`${Z2[0]}–${Z2[1]} bpm`, why:`Your workout: ${c.duration} min.`, last };
   if (c.type === 'HIIT') {
     const rounds = deload ? c.rounds : last && num(last.rounds) ? Math.min(c.maxRounds, last.rounds + 1) : c.rounds;
     const dur = hiitMinutes(rounds, c); // 5 min warm-up plus the rounds
@@ -1624,6 +1748,8 @@ function showNutriToast(phase) {
 
 
 
+// A workout you built for a rest day is a bonus: doing it counts, not doing it never breaks the streak or lowers consistency.
+const isBonusDay = k => sessionFor(k) === CUSTOM && plannedSession(fromKey(k)) === 'REST';
 function streakAndConsistency() {
   const today = todayKey();
   let streak = 0;
@@ -1631,7 +1757,7 @@ function streakAndConsistency() {
   while (true) {
     const s = sessionFor(d);
     const done = s && s !== 'REST' && ['lift','core','cardio'].some(t => didWorkout(d, t));
-    const rest = s === 'REST';
+    const rest = s === 'REST' || (!done && isBonusDay(d));
     if (rest) { d = addDays(d, -1); continue; }
     if (!done) break;
     streak++;
@@ -1642,7 +1768,7 @@ function streakAndConsistency() {
   let scheduled = 0, completed = 0;
   for (let dd = start4; dd <= today; dd = addDays(dd, 1)) {
     const s = sessionFor(dd);
-    if (!s || s === 'REST') continue;
+    if (!s || s === 'REST' || (isBonusDay(dd) && !['lift','core','cardio'].some(t => didWorkout(dd, t)))) continue;
     scheduled++;
     if (['lift','core','cardio'].some(t => didWorkout(dd, t))) completed++;
   }
@@ -1876,11 +2002,14 @@ function restCard(k) {
       <ul>${MOBILITY.map(([n, d]) => `<li>${esc(n)} <span class="note">${esc(d)}</span></li>`).join('')}</ul></div>
     <div class="rest-step"><b>3. Sleep 7 to 8 hours.</b> No running and no extra lifting today.</div>
     <div class="submit-row"><button class="primary" data-act="goto-tab" data-tab="body">Log steps and weight</button></div>
-    <div class="note">If you trained anyway, choose the session at the top of the page.</div></div>`;
+    </div>
+    <div class="card"><h3>Want to train anyway?</h3>
+    <div class="note" style="margin-bottom:10px">${customs[k] ? 'You built a workout for this day.' : 'Build your own lifting, core and cardio, from scratch or from one of your existing workouts. To do a program session as it is, choose it at the top of the page.'}</div>
+    <div class="submit-row"><button class="primary" data-act="${customs[k] ? 'cb-use' : 'cb-open'}">${customs[k] ? 'Open my workout' : 'Build my own workout'}</button></div></div>`;
 }
 function dayHead(k, session) {
   const c = COLOR[session] || 'var(--fg3)';
-  const opts = ['', ...SESSIONS, 'REST'].map(s => `<option value="${s}" ${s === (session || '') ? 'selected' : ''}>${s ? (s === 'REST' ? 'Rest' : s) : '—'}</option>`).join('');
+  const opts = ['', ...SESSIONS, CUSTOM, 'REST'].map(s => `<option value="${s}" ${s === (session || '') ? 'selected' : ''}>${{ '':'—', REST:'Rest', CUSTOM:customs[k] ? 'Custom' : 'Custom…' }[s] || s}</option>`).join('');
   const fi = fatigueLog[k];
   const fatigueChip = fi?.done ? `<span class="sess-clock">⚡ Energy ${fi.energy}/5</span>` : '';
   return `<div class="dayhead">
@@ -1921,6 +2050,9 @@ async function setWorkoutSkipped(type, on) {
 const foldBar = () => `<div class="fold-bar"><button class="mini" data-act="fold-all" data-v="0">Collapse all</button><button class="mini" data-act="fold-all" data-v="1">Expand all</button></div>`;
 function renderDay(type) {
   const k = keyOf(selected), session = sessionFor(k);
+  if (custEdit && custEdit.date === k) return dayHead(k, session) + builderHTML();
+  const own = session === CUSTOM ? customOf(k) : null;
+  if (session === CUSTOM && !customHas(own, type)) return dayHead(k, session) + (own ? customBar(k, own) : '') + `<div class="empty">${own ? `No ${TYPES[type].toLowerCase()} in this workout.` : 'This day has no workout yet.'}${workouts[`${k}_${type}`] ? '<br>What you logged earlier is still in History.' : ''}<br><br><button class="primary" data-act="cb-open" data-sec="${type}">${own ? `Add ${TYPES[type].toLowerCase()}` : 'Build my own workout'}</button></div>`;
   if (!session) {
     const long = d => d.toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric', year:'numeric' });
     const msg = programInfo(k).status === 'complete' ? `The ${PROGRAM_WEEKS}-week program ended ${long(fromKey(programEnd()))}.` : `The program starts ${long(START)}.`;
@@ -1938,25 +2070,136 @@ function renderDay(type) {
       <button data-act="checkin-save">Save &amp; start</button>
     </div>
   </div>` : '';
-  const skipCard = skipWorkoutCard(type, k, d);
+  const skipCard = own && !d.skipped ? customBar(k, own) : skipWorkoutCard(type, k, d);
   if (d.skipped) return dayHead(k, session) + skipCard;
   let body = '';
   if (type === 'lift') {
-    body = phaseBanner(k, 'lift')
+    body = (own ? '' : phaseBanner(k, 'lift'))
       + prBanner(d) + overloadPlan(d, session, k)
       + foldBar() + d.exercises.map((ex, i) => {
         const p = liftRows(session, k).find(r => r[0] === ex.planned) || [ex.planned, 'RIR 2', '3', '8–12'];
         return foldEx(`x:lift:${ex.planned}`, String(i + 1).padStart(2, '0'), ex.name, ex.skipped ? 'skipped' : `${p[2]} × ${p[3]} · ${setsDone(ex)}`, liftRow(ex, i, session, k));
       }).join('');
   }
-  if (type === 'core') body = phaseBanner(k, 'core') + foldBar() + d.exercises.map((ex, i) => {
+  if (type === 'core') body = (own ? '' : phaseBanner(k, 'core')) + foldBar() + d.exercises.map((ex, i) => {
     const p = coreRows(session, k).find(r => r[0] === ex.planned) || [ex.planned, '3', '10 reps'];
     return foldEx(`x:core:${ex.planned}`, String(i + 1).padStart(2, '0'), ex.name, ex.skipped ? 'skipped' : `${p[1]} × ${p[2]} · ${setsDone(ex)}`, coreRow(ex, i, session, k));
   }).join('');
-  if (type === 'cardio') { const ex = d.exercises[0], c = cardioPlan(session, k); body = phaseBanner(k, 'cardio') + foldEx('x:cardio', '', `${c.type} · ${ex.machine || c.recommended}`, ex.skipped ? 'skipped' : c.type === 'HIIT' ? `${c.rounds} rounds${num(ex.rounds) ? ` · logged ${ex.rounds}` : ''}` : `${c.duration} min${num(ex.duration) ? ` · logged ${ex.duration}` : ''}`, cardioRow(ex, session, k)); }
+  if (type === 'cardio') { const ex = d.exercises[0], c = cardioPlan(session, k); body = (own ? '' : phaseBanner(k, 'cardio')) + foldEx('x:cardio', '', `${c.type} · ${ex.machine || c.recommended}`, ex.skipped ? 'skipped' : c.type === 'HIIT' ? `${c.rounds} rounds${num(ex.rounds) ? ` · logged ${ex.rounds}` : ''}` : `${c.duration} min${num(ex.duration) ? ` · logged ${ex.duration}` : ''}`, cardioRow(ex, session, k)); }
   return dayHead(k, session) + skipCard + checkinBanner +
     `<div class="colheads"><div>Plan · target today</div><div>What you did</div></div>` +
     body + submitBar(type, k, d);
+}
+
+// ── Custom workout builder ──
+const customBar = (k, doc) => `<div class="cust-bar"><span><b>Your own workout</b>${doc.from ? ` · started from ${esc(customFromLabel(doc.from))}` : ''}</span><button class="mini" data-act="cb-open">Edit workout</button></div>`;
+const customFromLabel = f => /^c:/.test(f) ? `your ${shortDate(f.slice(2))} workout` : f;
+const saveCustEdit = () => lsSet(CUSTOM_EDIT_LS, custEdit);
+function customFromOptions(k, first) {
+  const mine = Object.keys(customs).filter(d => d !== k).sort().reverse().slice(0, 8);
+  return `<option value="">${first}</option><optgroup label="Program">${SESSIONS.map(s => `<option>${s}</option>`).join('')}</optgroup>`
+    + (mine.length ? `<optgroup label="My workouts">${mine.map(d => `<option value="c:${d}">${esc(shortDate(d))} · ${esc([customs[d].lift[0]?.name, customs[d].core[0]?.name, customs[d].cardio?.type].filter(Boolean)[0] || 'Custom')}…</option>`).join('')}</optgroup>` : '');
+}
+function builderHTML() {
+  const d = custEdit, k = d.date;
+  const inp = (path, v, label) => `<label><span class="field-label">${label}</span><input type="number" inputmode="numeric" min="1" data-cb="${path}" value="${v ?? ''}"></label>`;
+  const row = (t, e, i, n, fields) => `<div class="cb-row"><div class="cb-name"><b>${esc(e.name)}</b>
+      <button class="mini" data-act="cb-up" data-sec="${t}" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move ${esc(e.name)} up">↑</button><button class="mini" data-act="cb-down" data-sec="${t}" data-i="${i}" ${i < n - 1 ? '' : 'disabled'} aria-label="Move ${esc(e.name)} down">↓</button><button class="mini danger" data-act="cb-rm" data-sec="${t}" data-i="${i}" aria-label="Remove ${esc(e.name)}">✕</button></div>
+      <div class="cb-fields">${fields}</div></div>`;
+  const head = (t, count) => `<div class="cb-head"><h3>${TYPES[t]} <span>${count}</span></h3><select data-cbcopy="${t}" aria-label="Copy ${TYPES[t].toLowerCase()} from">${customFromOptions(k, 'Copy from…')}</select></div>`;
+  const add = t => `<div class="cb-add"><input type="search" data-cbq="${t}" placeholder="Search or type to add" aria-label="Add ${t === 'lift' ? 'a lift' : 'a core exercise'}" autocomplete="off"><div class="cb-hits" id="cbHits-${t}"></div></div>`;
+  const many = n => n ? `${n} exercise${n === 1 ? '' : 's'}` : 'none';
+  const c = d.cardio, run = c && c.type === 'Zone 2' && c.machine === 'Outdoor Run';
+  const step = run ? runProgress(k) : null;
+  const sel = (path, opts, v) => `<select data-cb="${path}">${opts.map(([o, l]) => `<option value="${esc(o)}" ${String(o) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const cardio = `<div class="cb-row"><div class="cb-fields wide"><label><span class="field-label">Type</span>${sel('cardio.type', [['', 'None'], ['Zone 2', 'Zone 2 (steady)'], ['HIIT', 'HIIT (intervals)']], c ? c.type : '')}</label>
+      ${c ? `<label><span class="field-label">Machine</span>${sel('cardio.machine', CUSTOM_MACHINES(c.type).map(m => [m, m]), c.machine)}</label>` : ''}</div>
+      ${!c ? '' : run ? `<div class="note" style="margin-top:8px">Runs follow your run/walk build-up: ${esc(runText(RUN_STEPS[step.step - 1]))} (step ${step.step} of ${RUN_STEPS.length}). It counts toward your next step, so go easy on the IT band.</div>`
+        : `<div class="cb-fields">${c.type === 'HIIT' ? inp('cardio.rounds', c.rounds, 'Rounds') + inp('cardio.workSec', c.workSec, 'Work (s)') + inp('cardio.restSec', c.restSec, 'Rest (s)') : inp('cardio.duration', c.duration, 'Minutes')}</div>`}</div>`;
+  return `<div class="card cb"><h3>${customs[k] ? 'Edit your workout' : 'Build your own workout'}</h3>
+      <label class="cb-from"><span class="field-label">Start from</span><select data-cbcopy="all">${customFromOptions(k, d.from ? `Started from ${customFromLabel(d.from)}` : 'Scratch')}</select></label>
+      <div class="note">Pick a workout to copy all of it, then change anything below. Each part can also be copied from a different workout. Leave out the parts you do not want.</div></div>
+    <div class="card cb" id="cb-lift">${head('lift', many(d.lift.length))}${d.lift.map((e, i) => row('lift', e, i, d.lift.length, inp(`lift.${i}.sets`, e.sets, 'Sets') + inp(`lift.${i}.lo`, e.lo, 'Reps from') + inp(`lift.${i}.hi`, e.hi, `Reps to${e.side ? ' ' + e.side : ''}`) + inp(`lift.${i}.rest`, e.rest, 'Rest (s)'))).join('')}${add('lift')}</div>
+    <div class="card cb" id="cb-core">${head('core', many(d.core.length))}${d.core.map((e, i) => row('core', e, i, d.core.length, inp(`core.${i}.sets`, e.sets, 'Sets') + inp(`core.${i}.lo`, e.lo, 'From') + inp(`core.${i}.hi`, e.hi, 'To') + `<label><span class="field-label">Count</span>${sel(`core.${i}.unit`, [['reps', 'reps'], ['reps/side', 'reps/side'], ['sec', 'sec'], ['sec/side', 'sec/side'], ['yd', 'yards']], e.unit + (e.side && e.unit !== 'yd' ? '/side' : ''))}</label>`)).join('')}${add('core')}</div>
+    <div class="card cb" id="cb-cardio">${head('cardio', c ? c.type : 'none')}${cardio}</div>
+    <div class="submit-row"><button class="primary" data-act="cb-save">Save workout</button><button class="mini" data-act="cb-cancel">Cancel</button>${customs[k] && !Object.keys(TYPES).some(t => workouts[`${k}_${t}`]?.session === CUSTOM) ? '<button class="mini danger" data-act="cb-delete">Delete workout</button>' : ''}<span class="note" id="cbMsg" role="status"></span></div>`;
+}
+function builderHits(t, q) {
+  q = q.trim(); if (!q) return '';
+  const lib = new Map(t === 'lift' ? LIFT_LIB : CORE_LIB), ql = q.toLowerCase(), have = new Set(custEdit[t].map(e => e.name.toLowerCase()));
+  SESSIONS.forEach(s => (t === 'lift' ? LIFTING : CORE)[s].forEach(r => { if (!lib.has(r[0])) lib.set(r[0], t === 'lift' ? musclesOf(r[0]).join(' · ') : 'Core'); }));
+  Object.values(workouts).forEach(w => { if (w.type === t) w.exercises.forEach(e => { if (!lib.has(e.name)) lib.set(e.name, 'logged before'); }); });
+  const opt = (n, label, note) => `<button class="opt" data-act="cb-add" data-sec="${t}" data-name="${esc(n)}" ${have.has(n.toLowerCase()) ? 'disabled' : ''}><span>${esc(label)}</span><small>${esc(have.has(n.toLowerCase()) ? 'added' : note)}</small></button>`;
+  const hits = [...lib].filter(([n, m]) => n.toLowerCase().includes(ql) || m.toLowerCase().includes(ql)).sort((a, b) => b[0].toLowerCase().includes(ql) - a[0].toLowerCase().includes(ql)).slice(0, 8);
+  return hits.map(([n, m]) => opt(n, n, m)).join('') + (hits.some(([n]) => n.toLowerCase() === ql) ? '' : opt(q, `Add “${q}”`, 'your own'));
+}
+function openBuilder(k, sec) {
+  if (!custEdit || custEdit.date !== k) custEdit = { ...clone(customOf(k) || { from:'', lift:[], core:[], cardio:null }), date:k };
+  saveCustEdit(); openPicker = null;
+  renderNow();
+  if (sec) document.getElementById(`cb-${sec}`)?.scrollIntoView({ block:'start' }); else window.scrollTo({ top:0 });
+}
+function closeBuilder() { custEdit = null; try { localStorage.removeItem(CUSTOM_EDIT_LS); } catch {} }
+function saveCustom() {
+  const k = custEdit.date, doc = { ...cleanCustom(custEdit), at:nowIso() }, types = Object.keys(TYPES).filter(t => customHas(doc, t));
+  if (!types.length) { document.getElementById('cbMsg').textContent = 'Add at least one exercise or some cardio first.'; return; }
+  const other = types.filter(t => { const id = `${k}_${t}`, w = workouts[id], d = drafts[id]; return (w && w.session !== CUSTOM) || (d && d.session !== CUSTOM && hasData(d)); });
+  if (other.length && !confirm(`You already have ${other.map(t => TYPES[t].toLowerCase()).join(' and ')} entered for this day in another session. Your own workout will take its place when you submit it. Continue?`)) return;
+  customs[k] = doc; lsSet(CUSTOM_LS, customs);
+  if (db) db.collection('customs').doc(k).set(doc).catch(() => {});
+  sessOverride[k] = CUSTOM; lsSet(LS.s, sessOverride);
+  Object.keys(TYPES).forEach(t => {
+    const id = `${k}_${t}`, w = workouts[id], old = drafts[id] || (w && w.session === CUSTOM ? stripMeta(clone(w)) : null);
+    if (customHas(doc, t)) drafts[id] = mergeDraft(old, buildDraft(t, k, CUSTOM)); else if (old && old.session === CUSTOM) delete drafts[id];
+  });
+  saveDraftsSoon(); closeBuilder();
+  if (!types.includes(tab)) tab = types[0];
+  renderCalendar(); renderNow(); window.scrollTo({ top:0 });
+}
+function deleteCustom() {
+  const k = custEdit.date;
+  if (!confirm('Delete this workout? Anything typed in it and not submitted is lost.')) return;
+  delete customs[k]; lsSet(CUSTOM_LS, customs);
+  if (db) db.collection('customs').doc(k).delete().catch(() => {});
+  delete sessOverride[k]; lsSet(LS.s, sessOverride);
+  Object.keys(TYPES).forEach(t => { if (drafts[`${k}_${t}`]?.session === CUSTOM) delete drafts[`${k}_${t}`]; });
+  saveDraftsSoon(); closeBuilder(); renderCalendar(); renderNow();
+}
+function builderAction(b) {
+  const act = b.dataset.act, t = b.dataset.sec, i = +b.dataset.i, k = keyOf(selected);
+  if (act === 'cb-open') { openBuilder(k, t); return; }
+  if (act === 'cb-use') { sessOverride[k] = CUSTOM; lsSet(LS.s, sessOverride); renderCalendar(); renderNow(); return; }
+  if (!custEdit) return;
+  if (act === 'cb-save') { saveCustom(); return; }
+  if (act === 'cb-delete') { deleteCustom(); return; }
+  if (act === 'cb-cancel') { closeBuilder(); renderNow(); return; }
+  const list = custEdit[t];
+  if (act === 'cb-add' && !list.some(e => e.name.toLowerCase() === b.dataset.name.toLowerCase())) list.push(t === 'lift' ? newLift(b.dataset.name, k) : newCore(b.dataset.name, k));
+  if (act === 'cb-rm') list.splice(i, 1);
+  if (act === 'cb-up' || act === 'cb-down') { const j = act === 'cb-up' ? i - 1 : i + 1; [list[i], list[j]] = [list[j], list[i]]; }
+  saveCustEdit(); renderNow();
+}
+// Typed values go straight into the open workout; only a choice that changes which fields are shown redraws it.
+function builderInput(t) {
+  const [sec, a, b] = t.dataset.cb.split('.'), v = t.value;
+  if (sec === 'cardio') {
+    const c = custEdit.cardio;
+    if (a === 'type') custEdit.cardio = v ? { duration:30, rounds:8, workSec:30, restSec:30, ...c, type:v, machine:c && CUSTOM_MACHINES(v).includes(c.machine) ? c.machine : 'Stationary Bike' } : null;
+    else c[a] = a === 'machine' ? v : num(v);
+    if (a === 'type' || a === 'machine') renderNow();
+  } else {
+    const e = custEdit[sec][+a];
+    if (b === 'unit') { [e.unit] = v.split('/'); e.side = /side/.test(v); } else e[b] = num(v);
+  }
+  saveCustEdit();
+}
+function builderCopy(sel) {
+  const part = sel.dataset.cbcopy, from = sel.value, k = custEdit.date; if (!from) return;
+  const src = copyCustom(from, k), parts = part === 'all' ? Object.keys(TYPES) : [part];
+  if (parts.some(t => customHas(custEdit, t)) && !confirm(`Replace the ${part === 'all' ? 'workout' : TYPES[part].toLowerCase()} below with a copy from ${customFromLabel(from)}?`)) { sel.value = ''; return; }
+  parts.forEach(t => { custEdit[t] = src[t]; });
+  if (part === 'all') custEdit.from = from;
+  saveCustEdit(); renderNow();
 }
 
 function pickerHTML(type, i, ex) {
@@ -2352,6 +2595,8 @@ const setLogged = s => num(s.w) !== null && (num(s.r) > 0 || num(s.v) > 0);
 let restDue = null; // "i:j" of the set whose last field was just entered
 main.addEventListener('input', e => {
   const t = e.target, act = t.dataset.act;
+  if (t.dataset.cb && custEdit) { builderInput(t); return; }
+  if (t.dataset.cbq && custEdit) { document.getElementById(`cbHits-${t.dataset.cbq}`).innerHTML = builderHits(t.dataset.cbq, t.value); return; }
   if (act === 'set') {
     const d = curDraft(), ex = d.exercises[+t.dataset.i], s = ex.sets[+t.dataset.j], was = setLogged(s);
     s[t.dataset.f] = num(t.value);
@@ -2390,6 +2635,7 @@ function refreshPR(i, ex) {
 }
 main.addEventListener('change', e => {
   const t = e.target, act = t.dataset.act;
+  if (t.dataset.cbcopy && custEdit) { builderCopy(t); return; }
   if (act === 'set' && REST.auto && restDue === `${t.dataset.i}:${t.dataset.j}`) { restDue = null; startRestFor(+t.dataset.i, +t.dataset.j); return; }
   if (act === 'rest-auto') { REST.auto = t.checked; lsSet('derek-tc-rest-auto', REST.auto); if (!t.checked) stopRest(); return; }
   if (act === 'skip') {
@@ -2400,6 +2646,8 @@ main.addEventListener('change', e => {
     touch(); renderNow();
   } else if (act === 'session') {
     const k = keyOf(selected);
+    if (t.value === CUSTOM && !customOf(k)) { openBuilder(k); return; } // nothing built yet: the day changes when the workout is saved
+    if (custEdit && custEdit.date === k) closeBuilder();
     if (t.value) sessOverride[k] = t.value; else delete sessOverride[k];
     lsSet(LS.s, sessOverride);
     ['lift','core','cardio'].forEach(ty => { const id = `${k}_${ty}`; if (drafts[id] && !hasData(drafts[id])) delete drafts[id]; });
@@ -2475,11 +2723,12 @@ main.addEventListener('click', async e => {
     return;
   }
   if (act === 'rest') { startRestFor(i, -1); return; }
+  if (act.startsWith('cb-')) { builderAction(b); return; }
   if (act && act.startsWith('mach-')) { machineAction(act, i); return; }
   if (act === 'pick') {
     const ex = curDraft().exercises[i]; if (ex.name !== b.dataset.name) delete ex.machine; ex.name = b.dataset.name;
     const session = sessionFor(keyOf(selected));
-    if (session && ex.planned && ex.name !== ex.planned) {
+    if (session && session !== CUSTOM && ex.planned && ex.name !== ex.planned) {
       swapMemory[`${session}:${ex.planned}`] = ex.name;
       lsSet(LS.swaps, swapMemory);
     }
@@ -2487,14 +2736,14 @@ main.addEventListener('click', async e => {
   }
   if (act === 'fill') {
     const k = keyOf(selected), session = sessionFor(k), ex = curDraft().exercises[i];
-    if (tab === 'lift') { const p = liftRows(session, k).find(r => r[0] === ex.planned); const rec = liftRec(ex.name, p, session, k, ex.machine); ex.sets = rec.targets.map(t => ({ w:t.w, r:t.r })); }
-    else { const p = coreRows(session, k).find(r => r[0] === ex.planned); const rec = coreRec(ex.name, p, k); ex.sets = rec.targets.map(t => ({ v:t.v, w:t.w })); }
+    if (tab === 'lift') { const p = liftRows(session, k).find(r => r[0] === ex.planned); if (!p) return; const rec = liftRec(ex.name, p, session, k, ex.machine); ex.sets = rec.targets.map(t => ({ w:t.w, r:t.r })); }
+    else { const p = coreRows(session, k).find(r => r[0] === ex.planned); if (!p) return; const rec = coreRec(ex.name, p, k); ex.sets = rec.targets.map(t => ({ v:t.v, w:t.w })); }
     touch(); renderNow(); return;
   }
   if (act === 'fill-last') {
     const k = keyOf(selected), ex = curDraft().exercises[i];
     if (tab === 'core') { const last = lastCore(ex.name, k); if (last) { ex.sets = last.sets.map(s => ({ v:s.v, w:s.w })); touch(); renderNow(); } return; }
-    const last = liftHistory(ex.name, k, 1, machineCtx(ex.name, ex.machine), sessionFor(k))[0];
+    const last = liftHistory(ex.name, k, 1, machineCtx(ex.name, ex.machine), targetSession(sessionFor(k), k, ex.planned))[0];
     if (last) { ex.sets = last.sets.map(s => ({ w:s.w, r:s.r })); touch(); renderNow(); }
     return;
   }
@@ -2708,7 +2957,8 @@ function bodyTrendCard(all, k) {
 }
 
 // ── Meals ──
-function dayTypeFor(k) { return sessionFor(k) === 'REST' ? 'rest' : 'training'; }
+// Meals: a rest day keeps its rest-day targets when the workout you built for it has no lifting.
+function dayTypeFor(k) { return sessionFor(k) === 'REST' || (isBonusDay(k) && !customHas(customOf(k), 'lift')) ? 'rest' : 'training'; }
 const REF_SUN = new Date(2026, 9, 4);
 function blockOf(k) {
   const d = fromKey(k), dow = d.getDay();
@@ -3375,7 +3625,7 @@ function renderProgress() {
   const wv = g => weeksL.map(wk => Math.round(lifts.filter(w => mondayOf(w.date) === wk && (w.session || '').startsWith(g)).reduce((a, w) => a + w.exercises.reduce((b, e) => b + exVol(e), 0), 0)));
   h += chartCard('chVol', 'Weekly volume', 'Pounds moved (weight × reps) by session type', lifts.length > 0, 'No lifting sessions in this range.', t => ({
     type:'bar', data:{ labels:weeksL.map(w => 'Wk ' + shortDate(w)), datasets:[
-      { label:'Push', data:wv('PUSH'), backgroundColor:t.push }, { label:'Pull', data:wv('PULL'), backgroundColor:t.pull }, { label:'Legs', data:wv('LEGS'), backgroundColor:t.legs },
+      { label:'Push', data:wv('PUSH'), backgroundColor:t.push }, { label:'Pull', data:wv('PULL'), backgroundColor:t.pull }, { label:'Legs', data:wv('LEGS'), backgroundColor:t.legs }, ...(lifts.some(w => w.session === CUSTOM) ? [{ label:'Custom', data:wv(CUSTOM), backgroundColor:t.green }] : []),
     ] }, options:copts(t, { stacked:true, y:{ ticks:{ color:t.fg3, font:{ size:10 }, callback:v => v >= 1000 ? (v / 1000) + 'k' : v } } }) }));
   h += `</div>`;
   h += muscleSection(lo, today) + prBoard();
@@ -3642,6 +3892,7 @@ function subscribeNew() {
   }, () => {});
   sub('body', () => bodyLog, m => { bodyLog = m; }, LS.body);
   sub('meals', () => mealLog, m => { mealLog = m; }, LS.meals);
+  sub('customs', () => customs, m => { customs = m; }, CUSTOM_LS);
   sub('foods', () => foods, m => { foods = m; }, LS.foods);
   sub('benchmarks', () => benchLog, m => { benchLog = m; }, LS.bench);
   db.doc('config/schedule').onSnapshot(s => { const d = s.exists && s.data(); if (d && Array.isArray(d.days) && d.days.length >= 2 && canon(d.days) !== canon(trainDays)) { trainDays = d.days; lsSet(SCHED_LS, { days:d.days }); resetCal(); afterSnap(); } }, () => {});
