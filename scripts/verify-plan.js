@@ -477,9 +477,43 @@ check('Old or incomplete records still group (unknown machine or protocol shows 
   assert.deepStrictEqual(s.points.map(p => p.label), ['Unknown machine · ?:?', 'Rower · 30:30']); assert.strictEqual(s.resets.length, 1);
 });
 check('CSV: the four new columns are appended after the existing ones with the exact names', () => {
-  assert.ok(/'PR','Work \(s\)','Rest \(s\)','Avg Watts','HR Recovery 60s','Workout Skipped','Skip Reason','Ref Weight \(lb\)','Ref Machine','Started At','Set Logged At','Rest Before Set \(s\)','Submitted At'\];/.test(html), 'CSV_HEAD ends with the four new columns');
+  assert.ok(/'PR','Work \(s\)','Rest \(s\)','Avg Watts','HR Recovery 60s','Workout Skipped','Skip Reason','Ref Weight \(lb\)','Ref Machine','Started At','Set Logged At','Rest Before Set \(s\)','Submitted At','Run Step','Run Result'\];/.test(html), 'CSV_HEAD ends with the newer columns, in order');
   assert.ok(/'Muscle Group','e1RM \(lb\)','PR'/.test(html), 'existing columns unchanged');
 });
+
+console.log('Run/walk build-up');
+const withRuns = fn => {
+  run(`{ const p = JSON.parse(JSON.stringify(ProgramLib.DEFAULT)); p.cardio.sessions['PULL A'] = { type:'Zone 2', machine:'Outdoor Run', alternatives:['Treadmill'], durationMin:30, hrLow:136, hrHigh:148 }; applyProgram(p); workouts = {}; }`);
+  try { fn(); } finally { run('applyProgram(ProgramLib.DEFAULT); workouts = {};'); }
+};
+const logRun = (d, r, extra = {}) => run(`workouts[${J(d + '_cardio')}] = ${J({ date: d, type: 'cardio', session: 'PULL A', exercises: [{ planned: 'Zone 2', name: 'Zone 2', machine: 'Treadmill', skipped: false, duration: 29, runResult: r, ...extra }] })}`);
+const RP = k => run(`runProgress(${J(k)})`), CP = k => run(`cardioPlan('PULL A', ${J(k)})`);
+check('A run session starts at step 1; two finished runs move up; other cardio does not count', () => withRuns(() => {
+  const c = CP('2026-10-21'); assert.strictEqual(c.runPlan.text, '6 × (2 min run, 2 min walk)'); assert.strictEqual(c.duration, 29);
+  logRun('2026-10-21', 'done'); logRun('2026-10-22', undefined); logRun('2026-10-23', 'done', { skipped: true }); logRun('2026-10-24', 'done', { machine: 'Stationary Bike' });
+  assert.deepStrictEqual([RP('2026-10-25').step, RP('2026-10-25').clean], [1, 1]);
+  logRun('2026-10-25', 'done'); assert.deepStrictEqual([RP('2026-10-28').step, RP('2026-10-28').clean], [2, 0]);
+  assert.strictEqual(RP('2026-10-25').step, 1, 'only earlier runs count');
+}));
+check('A short run repeats the step, pain drops back, two weeks off drops back', () => withRuns(() => {
+  ['2026-10-21', '2026-10-25', '2026-10-29', '2026-11-02'].forEach(d => logRun(d, 'done')); assert.strictEqual(RP('2026-11-03').step, 3);
+  logRun('2026-11-04', 'done'); logRun('2026-11-06', 'short'); assert.deepStrictEqual([RP('2026-11-07').step, RP('2026-11-07').clean], [3, 0]);
+  assert.strictEqual(RP('2026-11-19').step, 3); assert.deepStrictEqual([RP('2026-11-20').step, RP('2026-11-20').eased], [2, true]);
+  assert.strictEqual(RP('2027-03-01').step, 1, 'never below step 1');
+  logRun('2026-11-08', 'pain'); assert.strictEqual(RP('2026-11-09').step, 2); assert.ok(/pain/.test(run(`cardioRec('PULL A', '2026-11-09')`).why));
+}));
+check('The last step is 30 minutes without walking; after it the plan sets the minutes; other sessions keep their cardio', () => withRuns(() => {
+  for (let i = 0; i < 16; i++) logRun(addDays('2026-10-21', i), 'done');
+  const k = '2026-11-06'; assert.strictEqual(CP(k).runPlan.text, '30 min run, no walking'); assert.ok(!RP(k).base);
+  logRun('2026-11-06', 'done'); logRun('2026-11-07', 'done'); assert.ok(RP('2026-11-08').base);
+  run(`{ const p = JSON.parse(JSON.stringify(PROGRAM)); p.cardio.sessions['PULL A'].durationMin = 40; applyProgram(p); }`);
+  assert.strictEqual(CP('2026-11-08').runPlan.text, '40 min run, no walking');
+  assert.ok(!run(`cardioPlan('LEGS A', '2026-11-08')`).runPlan);
+}));
+check('Deload weeks shorten the run and do not move the step', () => withRuns(() => {
+  const dl = weekStart([...run('[...deloadWeeks()]')][0]); const c = CP(dl); assert.strictEqual(c.runPlan.text, '4 × (2 min run, 2 min walk)');
+  logRun(dl, 'done'); logRun(addDays(dl, 1), 'done'); assert.strictEqual(RP(addDays(dl, 2)).step, 1);
+}));
 
 console.log('Progress ranges');
 const RB = (r, t) => run(`rangeBounds(${J(r)}, ${J(t)})`);

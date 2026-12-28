@@ -107,6 +107,10 @@ Merging is per record, newest edit wins. Use **Export backup / Import backup** t
 Google sign-in uses an OAuth client ID with the `drive.appdata` scope, authorized for `https://dgtamu13.github.io`.
 The client ID in `docs/drive-sync.js` is public by design. While the Google app is in Testing mode, only listed test users can sign in.
 
+## Run/walk build-up
+
+A Zone 2 session whose machine or alternatives include `Outdoor Run` is a run session. The app sets its run and walk intervals from `RUN_STEPS` in `docs/index.html`: nine steps from 6 × (2 min run, 2 min walk) to 30 minutes without walking, each after a 5 minute warm-up walk. The step comes from logged results, not the calendar. After a run, pick how it went: two finished runs move up a step, a run cut short repeats it, pain drops back a step, and every 14 days without a run drops back a step. Runs in deload weeks are shorter and do not count toward moving up. After the last step the program's `durationMin` sets the length. The record keeps `runStep` and `runResult`, exported as `Run Step` and `Run Result`.
+
 ## Cardio records
 
 A cardio record is one exercise: `planned` (HIIT or Zone 2), `machine`, `duration`, `hr`, `maxhr`, `distance`, `rounds`, `level`.
