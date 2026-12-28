@@ -821,14 +821,14 @@ function stamp(v) {
 }
 const clockTime = v => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' }) : ''; };
 // ═══ 28-week program: phases, deloads, week math (everything derives from START) ═══
-// Deloads follow the training agent spec: every 5th working week (5, 10, 15, ...), counted from the last deload. A pull-forward
+// Deloads follow the training agent spec: the first is week 8, then every 5th working week (13, 18, 23, 28). A pull-forward
 // deload (config/program deloadWeeks, the first day of the week) is a deload week too and restarts the count, so later deloads move with it.
-const DELOAD_EVERY = 5;
+const DELOAD_EVERY = 5, FIRST_DELOAD = 8;
 let _dlFor = null, _dl = null;
 function deloadWeeks() {
   if (_dlFor === PROGRAM) return _dl;
   const pulls = new Set((PROGRAM.deloadWeeks || []).map(d => Math.floor(dayIndex(d) / 7) + 1));
-  const out = new Set(); let since = 0;
+  const out = new Set(); let since = DELOAD_EVERY - FIRST_DELOAD;
   for (let w = 1; w <= PROGRAM_WEEKS; w++) { since++; if (pulls.has(w) || since === DELOAD_EVERY) { out.add(w); since = 0; } }
   _dlFor = PROGRAM; _dl = out; return out;
 }
@@ -1105,7 +1105,7 @@ function hiitSeries(sessions) {
 }
 
 // ═══ Session + drafts ═══════════════════════════════════════════════
-const PLAN_VER = 7; // bump when the plan tables change so untouched drafts rebuild
+const PLAN_VER = 8; // bump when the plan tables change so untouched drafts rebuild
 function sessionFor(k) {
   if (sessOverride[k]) return sessOverride[k];
   for (const t of ['lift','core','cardio']) if (workouts[`${k}_${t}`]?.session) return workouts[`${k}_${t}`].session;

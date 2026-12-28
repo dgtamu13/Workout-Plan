@@ -79,11 +79,11 @@ check('Phase boundaries fall on the table dates', () => {
     assert.strictEqual(info(addDays(from, -1)).phase.n, n === 1 ? 1 : n - 1);
   });
 });
-const DL = { 5: ['2026-11-17', '2026-11-23'], 10: ['2026-12-22', '2026-12-28'], 15: ['2027-01-26', '2027-02-01'], 20: ['2027-03-02', '2027-03-08'], 25: ['2027-04-06', '2027-04-12'] };
-check('Every 5th week (5 / 10 / 15 / 20 / 25) is a deload with the exact date ranges', () => {
+const DL = { 8: ['2026-12-08', '2026-12-14'], 13: ['2027-01-12', '2027-01-18'], 18: ['2027-02-16', '2027-02-22'], 23: ['2027-03-23', '2027-03-29'], 28: ['2027-04-27', '2027-05-03'] };
+check('Week 8, then every 5th week (13 / 18 / 23 / 28), is a deload with the exact date ranges', () => {
   const seen = {};
   for (let d = 0; d < 196; d++) { const k = addDays('2026-10-20', d), i = info(k); if (i.deload) (seen[i.week] ||= []).push(k); }
-  assert.deepStrictEqual(Object.keys(seen).map(Number), [5, 10, 15, 20, 25]);
+  assert.deepStrictEqual(Object.keys(seen).map(Number), [8, 13, 18, 23, 28]);
   for (const [w, [a, b]] of Object.entries(DL)) { assert.strictEqual(seen[w][0], a); assert.strictEqual(seen[w][seen[w].length - 1], b); assert.strictEqual(seen[w].length, 7); }
 });
 
@@ -98,7 +98,7 @@ check('The program starts on its real Day 1 (Tue 2026-12-01, PUSH A) on Mon/Tue/
   assert.strictEqual(o.before.status, 'not-started');
   assert.deepStrictEqual(o.days, ['PUSH A', 'REST', 'PULL A', 'LEGS A', 'PUSH B', 'REST', 'PULL B', 'LEGS B']);
   assert.deepStrictEqual([o.week2.session, o.week2.week], ['LEGS B', 2]);
-  assert.strictEqual(o.end, '2027-06-14'); assert.deepStrictEqual(o.sched, [5, 10, 15, 20, 25]); assert.strictEqual(o.wk5, '2026-12-29');
+  assert.strictEqual(o.end, '2027-06-14'); assert.deepStrictEqual(o.sched, [8, 13, 18, 23, 28]); assert.strictEqual(o.wk5, '2026-12-29');
 });
 
 console.log('Extra rest days');
@@ -112,7 +112,7 @@ check('A rest day pushes the rest of the schedule a day later: sessions, weeks, 
     assert.strictEqual(run('programEnd()'), '2027-05-04');
     assert.strictEqual(run('dateOfDay(0)'), '2026-10-20'); assert.strictEqual(run('dateOfDay(2)'), '2026-10-23'); assert.strictEqual(run('dateOfDay(7)'), '2026-10-28');
     for (const i of [0, 1, 2, 6, 7, 40, 195]) assert.strictEqual(run(`dayIndex(dateOfDay(${i}))`), i);
-    assert.deepStrictEqual(run('[...deloadWeeks()]'), [5, 10, 15, 20, 25]);
+    assert.deepStrictEqual(run('[...deloadWeeks()]'), [8, 13, 18, 23, 28]);
     assert.strictEqual(info('2026-11-23').week, 5);
   } finally { run("REST_DAYS.length = 0; _dlFor = null"); }
 });
@@ -123,7 +123,7 @@ check('Sessions rotate over the training days only; other days are REST', () => 
   try {
     const seq = ['2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27', '2026-10-28', '2026-10-30'].map(k => info(k).session);
     assert.deepStrictEqual(seq, ['PUSH A', 'PULL A', 'REST', 'LEGS A', 'PUSH B', 'REST', 'REST', 'PULL B', 'LEGS B', 'PUSH A']);
-    assert.strictEqual(info('2026-11-17').week, 5); assert.ok(info('2026-11-17').deload, 'deload weeks stay calendar weeks');
+    assert.strictEqual(info('2026-12-08').week, 8); assert.ok(info('2026-12-08').deload, 'deload weeks stay calendar weeks');
   } finally { run('trainDays = null; NOW = null'); }
 });
 check('A missed or skipped session stays on its date: the schedule never shifts', () => {
@@ -164,7 +164,7 @@ check('Phase 1 strength primaries run at RIR 2 (clean 5, no grinding)', () => {
   assert.strictEqual(rows('PUSH B', '2026-10-24')[0][1], 'RIR 2');
 });
 check('Phase 2: +1 set on the first two compounds per hypertrophy day, supersets begin', () => {
-  const k = weekStart(8);
+  const k = weekStart(9);
   assert.deepStrictEqual(rows('PUSH A', k).map(r => +r[2]), [5, 4, 3, 4, 3, 3, 2]);
   assert.deepStrictEqual(rows('PULL A', k).map(r => +r[2]), [5, 5, 3, 3, 3, 3, 3]);
   assert.deepStrictEqual(rows('LEGS A', k).map(r => +r[2]), [5, 4, 3, 4, 3, 4, 3]);
@@ -196,7 +196,7 @@ check('Phase techniques never leak outside their weeks', () => {
 check('Deload weeks cut sets about 40% (5→3, 4→2, 3→2, 2→1) in every phase', () => {
   const cut = { 6: 4, 5: 3, 4: 2, 3: 2, 2: 1 };
   const base = run('LIFTING');
-  for (const w of [5, 10, 15, 20, 25]) {
+  for (const w of [8, 13, 18, 23, 28]) {
     const ph = info(weekStart(w)).phase.n;
     for (const s of SESS) {
       let compounds = 0;
@@ -211,7 +211,7 @@ check('Deload weeks cut sets about 40% (5→3, 4→2, 3→2, 2→1) in every pha
   }
 });
 check('Deload weeks cut HIIT rounds, Zone 2 minutes and core sets about 40%', () => {
-  const dl = weekStart(5), n = weekStart(4);
+  const dl = weekStart(8), n = weekStart(7);
   assert.strictEqual(run(`cardioPlan('PUSH A', ${J(dl)})`).rounds, 6);
   assert.strictEqual(run(`cardioPlan('LEGS A', ${J(dl)})`).duration, 18);
   assert.strictEqual(run(`cardioPlan('PUSH B', ${J(dl)})`).duration, 15);
@@ -222,9 +222,9 @@ check('Cardio by phase: HIIT rounds, Zone 2 minutes', () => {
   const c = (s, w) => run(`cardioPlan(${J(s)}, ${J(weekStart(w))})`);
   assert.deepStrictEqual([c('PUSH A', 2).type, c('PUSH A', 2).rounds, c('PUSH A', 2).maxRounds, c('PUSH A', 2).protocol], ['HIIT', 10, 10, '30 sec on / 30 sec off']);
   assert.strictEqual(c('PULL A', 2).protocol, '40 sec on / 20 sec off');
-  assert.strictEqual(c('PUSH A', 8).maxRounds, 12); assert.strictEqual(c('PUSH A', 16).maxRounds, 12);
-  assert.strictEqual(c('PULL A', 8).maxRounds, 10); assert.strictEqual(c('PUSH A', 24).maxRounds, 10);
-  assert.deepStrictEqual([c('LEGS A', 2).duration, c('LEGS A', 8).duration, c('LEGS A', 16).duration, c('LEGS A', 24).duration], [30, 30, 35, 30]);
+  assert.strictEqual(c('PUSH A', 9).maxRounds, 12); assert.strictEqual(c('PUSH A', 16).maxRounds, 12);
+  assert.strictEqual(c('PULL A', 9).maxRounds, 10); assert.strictEqual(c('PUSH A', 24).maxRounds, 10);
+  assert.deepStrictEqual([c('LEGS A', 2).duration, c('LEGS A', 9).duration, c('LEGS A', 16).duration, c('LEGS A', 24).duration], [30, 30, 35, 30]);
   assert.deepStrictEqual([c('PUSH B', 2).duration, c('PUSH B', 16).duration, c('PUSH B', 24).duration], [25, 25, 30]);
 });
 check('Core circuits match the plan', () => {
@@ -314,16 +314,16 @@ check('First session: hypertrophy aims for ~3–4 RIR; strength a clean 5 at ~2 
   assert.ok(s.targets.every(t => t.r === 5));
 });
 check('Deload week: same weight as the prior normal week, fewer sets', () => {
-  clearLogs(); logLift(weekStart(4), 'Barbell Bench Press', sets(150, [5, 5, 5, 5, 5]), 'PUSH B');
-  const k = addDays(weekStart(5), 3), p = rows('PUSH B', k)[0], r = rec('Barbell Bench Press', p, 'PUSH B', k);
+  clearLogs(); logLift(weekStart(7), 'Barbell Bench Press', sets(150, [5, 5, 5, 5, 5]), 'PUSH B');
+  const k = addDays(weekStart(8), 3), p = rows('PUSH B', k)[0], r = rec('Barbell Bench Press', p, 'PUSH B', k);
   assert.strictEqual(+p[2], 3); assert.deepStrictEqual(r.targets.map(t => t.w), [150, 150, 150]);
 });
 check('Week after a deload resumes from the last normal week (deload logs are skipped)', () => {
   clearLogs();
   const bench = ['Barbell Bench Press', 'RIR 1', '5', '3–5', '2–3 min'];
-  logLift(addDays(weekStart(4), 3), bench[0], sets(150, [5, 5, 5, 5, 5]), 'PUSH B');
-  logLift(addDays(weekStart(5), 3), bench[0], sets(150, [3, 3, 3]), 'PUSH B');
-  const r = rec(bench[0], bench, 'PUSH B', addDays(weekStart(6), 3));
+  logLift(addDays(weekStart(7), 3), bench[0], sets(150, [5, 5, 5, 5, 5]), 'PUSH B');
+  logLift(addDays(weekStart(8), 3), bench[0], sets(150, [3, 3, 3]), 'PUSH B');
+  const r = rec(bench[0], bench, 'PUSH B', addDays(weekStart(9), 3));
   assert.strictEqual(r.targets[0].w, 155, 'all 5 sets hit the top at 150 before the deload, so +5 lb upper body');
 });
 check('Wave loading (Phase 3): peak sets 5/4/3 ×2 at ascending weights', () => {
@@ -335,7 +335,7 @@ check('Wave loading (Phase 3): peak sets 5/4/3 ×2 at ascending weights', () => 
 });
 check('Strength-day weights are not dropped in Phase 3', () => {
   clearLogs();
-  const k = addDays(weekStart(18), 3), p = ['Weighted Dips', 'RIR 2', '3', '5–6', '2–3 min'];
+  const k = addDays(weekStart(19), 3), p = ['Weighted Dips', 'RIR 2', '3', '5–6', '2–3 min'];
   logLift(addDays(weekStart(17), 3), p[0], sets(45, [3, 3, 3]), 'PUSH B');
   const r = rec(p[0], p, 'PUSH B', k);
   assert.ok(r.targets.every(t => t.w === 45)); assert.strictEqual(r.status.cls, 'build');
@@ -392,31 +392,31 @@ console.log('Lifting banner');
 const banner = k => run(`phaseBanner(${J(k)})`);
 check('Banner shows week, phase and name, with the next deload', () => {
   const b = banner(weekStart(1));
-  assert.ok(/Week 1 of 28 · Phase 1 Reclaim/.test(b) && /Next deload: week 5/.test(b) && /Nov 17 to Nov 23/.test(b) && /65–70% 1RM/.test(b), b);
-  assert.ok(/Week 9 of 28 · Phase 2 Build/.test(banner(weekStart(9))) && /Next deload: week 10 \(Dec 22 to Dec 28\)/.test(banner(weekStart(9))));
+  assert.ok(/Week 1 of 28 · Phase 1 Reclaim/.test(b) && /Next deload: week 8/.test(b) && /Dec 8 to Dec 14/.test(b) && /65–70% 1RM/.test(b), b);
+  assert.ok(/Week 9 of 28 · Phase 2 Build/.test(banner(weekStart(9))) && /Next deload: week 13 \(Jan 12 to Jan 18\)/.test(banner(weekStart(9))));
   assert.ok(/Phase 3 Lean/.test(banner(weekStart(16))) && /Rest-pause/.test(banner(weekStart(16))) && /wave loading/.test(banner(weekStart(16))));
-  assert.ok(/Week 24 of 28 · Phase 4 Peak/.test(banner(weekStart(24))) && /Next deload: week 25 \(Apr 6 to Apr 12\)/.test(banner(weekStart(24))));
+  assert.ok(/Week 24 of 28 · Phase 4 Peak/.test(banner(weekStart(24))) && /Next deload: week 28 \(Apr 27 to May 3\)/.test(banner(weekStart(24))));
 });
 check('Deload weeks are flagged in the banner and styled as deloads', () => {
-  for (const w of [5, 10, 15, 20, 25]) { const b = banner(weekStart(w)); assert.ok(/class="phase deload"/.test(b) && /Deload week/.test(b) && !/Next deload/.test(b), 'week ' + w); }
-  assert.ok(!/class="phase deload"/.test(banner(weekStart(6))) && !/class="phase deload"/.test(banner(weekStart(4))));
+  for (const w of [8, 13, 18, 23, 28]) { const b = banner(weekStart(w)); assert.ok(/class="phase deload"/.test(b) && /Deload week/.test(b) && !/Next deload/.test(b), 'week ' + w); }
+  assert.ok(!/class="phase deload"/.test(banner(weekStart(5))) && !/class="phase deload"/.test(banner(weekStart(9))));
 });
 check('Core and Cardio banners show the same week/phase title and next deload', () => {
   for (const type of ['core', 'cardio']) {
     const b = run(`phaseBanner(${J(weekStart(9))}, ${J(type)})`);
-    assert.ok(/Week 9 of 28 · Phase 2 Build/.test(b) && /Next deload: week 10 \(Dec 22 to Dec 28\)/.test(b), type + ': ' + b);
+    assert.ok(/Week 9 of 28 · Phase 2 Build/.test(b) && /Next deload: week 13 \(Jan 12 to Jan 18\)/.test(b), type + ': ' + b);
     assert.ok(!/Intensity:/.test(b) && !/1RM/.test(b), type + ' should not show lifting intensity');
   }
 });
 check('Cardio banner numbers match the cardio plan in every phase', () => {
   const cb = w => run(`phaseBanner(${J(weekStart(w))}, 'cardio')`), cp = (s, w) => run(`cardioPlan(${J(s)}, ${J(weekStart(w))})`);
   assert.ok(/10 rounds/.test(cb(2)) && cp('PUSH A', 2).maxRounds === 10 && cp('LEGS A', 2).duration === 30 && cp('PUSH B', 2).duration === 25 && /25–30 minutes/.test(cb(2)));
-  assert.ok(/12 rounds on Push A/.test(cb(8)) && cp('PUSH A', 8).maxRounds === 12 && cp('PULL A', 8).maxRounds === 10);
+  assert.ok(/12 rounds on Push A/.test(cb(9)) && cp('PUSH A', 9).maxRounds === 12 && cp('PULL A', 9).maxRounds === 10);
   assert.ok(/35 minutes/.test(cb(16)) && cp('LEGS A', 16).duration === 35 && cp('PUSH A', 16).maxRounds === 12);
   assert.ok(/10 rounds/.test(cb(24)) && /30 minutes/.test(cb(24)) && cp('LEGS A', 24).duration === 30 && cp('PUSH B', 24).duration === 30 && cp('PUSH A', 24).maxRounds === 10);
 });
 check('Deload banners on Core and Cardio match the deload numbers', () => {
-  const dl = weekStart(5);
+  const dl = weekStart(8);
   assert.ok(/class="phase deload"/.test(run(`phaseBanner(${J(dl)}, 'core')`)) && /2 per exercise/.test(run(`phaseBanner(${J(dl)}, 'core')`)));
   assert.ok(run(`coreRows('PUSH A', ${J(dl)})`).every(r => r[1] === '2'));
   const c = run(`phaseBanner(${J(dl)}, 'cardio')`);
@@ -425,13 +425,13 @@ check('Deload banners on Core and Cardio match the deload numbers', () => {
 });
 check('A pull-forward deload is a deload week and restarts the 5-week count', () => {
   const sched = () => run('[...deloadWeeks()].sort((a, b) => a - b)');
-  assert.deepStrictEqual(sched(), [5, 10, 15, 20, 25]);
-  run(`applyProgram(Object.assign(JSON.parse(JSON.stringify(ProgramLib.BUILTIN)), { deloadWeeks: [${J(weekStart(8))}] }))`);
-  assert.deepStrictEqual(sched(), [5, 8, 13, 18, 23, 28]);
-  assert.strictEqual(info(weekStart(8)).deload, true); assert.strictEqual(info(weekStart(10)).deload, false);
-  assert.ok(/Next deload: week 13/.test(banner(weekStart(9))));
+  assert.deepStrictEqual(sched(), [8, 13, 18, 23, 28]);
   run(`applyProgram(Object.assign(JSON.parse(JSON.stringify(ProgramLib.BUILTIN)), { deloadWeeks: [${J(weekStart(5))}] }))`);
-  assert.deepStrictEqual(sched(), [5, 10, 15, 20, 25], 'a pull-forward onto a scheduled deload changes nothing');
+  assert.deepStrictEqual(sched(), [5, 10, 15, 20, 25]);
+  assert.strictEqual(info(weekStart(5)).deload, true); assert.strictEqual(info(weekStart(8)).deload, false);
+  assert.ok(/Next deload: week 10/.test(banner(weekStart(9))));
+  run(`applyProgram(Object.assign(JSON.parse(JSON.stringify(ProgramLib.BUILTIN)), { deloadWeeks: [${J(weekStart(8))}] }))`);
+  assert.deepStrictEqual(sched(), [8, 13, 18, 23, 28], 'a pull-forward onto a scheduled deload changes nothing');
   run('applyProgram(ProgramLib.BUILTIN)');
 });
 check('After the last deload there is no "next deload" line', () => assert.ok(!/Next deload/.test(banner(weekStart(28)))));

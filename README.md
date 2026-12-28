@@ -55,7 +55,7 @@ When you take an unplanned rest day, add its date to the `REST_DAYS` constant ne
 | 3 Lean | 15–22 |
 | 4 Peak | 23–28 |
 
-Deloads follow the training agent spec: every 5th working week (weeks 5, 10, 15, 20 and 25). A deload week cuts lifting sets, HIIT rounds and Zone 2 time by 40% at the same weights. A pull-forward deload (`deloadWeeks` in `config/program`) is also a deload week and restarts the 5-week count.
+Deloads follow the training agent spec: the first is week 8, then every 5th working week (13, 18, 23 and 28). A deload week cuts lifting sets, HIIT rounds and Zone 2 time by 40% at the same weights. A pull-forward deload (`deloadWeeks` in `config/program`) is also a deload week and restarts the 5-week count.
 
 `scripts/verify-plan.js` (`npm test`) checks dates, phases, deloads, the plan tables and the progression rules.
 

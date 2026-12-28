@@ -68,12 +68,14 @@ check('Base lifting, core and cardio tables are identical to the old ones', () =
   assert.deepStrictEqual(run('Z2'), golden.z2);
 });
 // The fixtures were captured with the old deload weeks (6, 13, 20, 27). Rows depend only on the phase and whether it is a deload,
-// so each fixture week is checked in the week that now has the same phase and deload status (deloads are weeks 5, 10, 15, 20, 25).
-const GOLDEN_WEEK = { 1: 1, 6: 5, 8: 8, 13: 10, 16: 16, 20: 20, 24: 24, 27: 25 };
+// so each fixture week is checked in the week that now has the same phase and deload status (deloads are weeks 8, 13, 18, 23, 28).
+// Phase 1 has no scheduled deload, so its deload fixture is checked in a week 5 pulled-forward deload.
+const GOLDEN_WEEK = { 1: 1, 6: 5, 8: 9, 13: 8, 16: 16, 20: 18, 24: 24, 27: 28 };
 check('liftRows, coreRows and cardioPlan match for every phase and deload week in every session', () => {
   let n = 0;
   for (const [w, sessions] of Object.entries(golden.phase)) for (const [s, want] of Object.entries(sessions)) {
     const k = weekStart(GOLDEN_WEEK[w]);
+    run(`applyProgram(Object.assign(JSON.parse(JSON.stringify(ProgramLib.BUILTIN)), { deloadWeeks: ${w === '6' ? J([weekStart(5)]) : '[]'} }))`);
     assert.deepStrictEqual(run(`liftRows(${J(s)}, ${J(k)})`), want.lifting, `lifting ${s} w${w}`);
     assert.deepStrictEqual(run(`coreRows(${J(s)}, ${J(k)})`), want.core, `core ${s} w${w}`);
     const c = run(`cardioPlan(${J(s)}, ${J(k)})`);
@@ -83,6 +85,7 @@ check('liftRows, coreRows and cardioPlan match for every phase and deload week i
     assert.ok(c.note.includes(want.cardio.note.replace(/^Deload: shorter than usual\. /, '')), `cardio ${s} w${w} note`);
     n++;
   }
+  run('applyProgram(ProgramLib.BUILTIN)');
   assert.ok(n >= 48);
 });
 check('Cardio machine rotates every 3 weeks through machines that keep the intent, starts on the program machine, and never offers the elliptical, SkiErg or fan-wheel bike', () => {
@@ -203,9 +206,9 @@ check('The app renders from config/program once applied, and falls back to built
   assert.deepStrictEqual(run('Z2'), [130, 142]);
 });
 check('Workout and draft ver records the program version that built them', () => {
-  assert.ok(/^7:a3$/.test(run('planVer()')), run('planVer()'));
+  assert.ok(/^8:a3$/.test(run('planVer()')), run('planVer()'));
   vm.runInContext(`applyProgram(ProgramLib.BUILTIN)`, ctx);
-  assert.ok(/^7:b1$/.test(run('planVer()')), run('planVer()'));
+  assert.ok(/^8:b1$/.test(run('planVer()')), run('planVer()'));
 });
 check('A pull-forward deload week in the document makes that week a deload week', () => {
   assert.strictEqual(run(`programInfo('2026-11-03').deload`), false);
@@ -229,8 +232,8 @@ check('Agent target load (targetLb) replaces the computed weight until a session
   logSets(weekStart(1), 'Tricep Pushdown', 'PUSH A', 65, [16, 15, 15]);
   assert.ok(!/Training agent target/.test(recFor('PUSH A', 'Tricep Pushdown', k).why), 'went past it');
   run('workouts = {}');
-  logSets(weekStart(4), 'Tricep Pushdown', 'PUSH A', 50, [18, 17, 16]);
-  r = recFor('PUSH A', 'Tricep Pushdown', weekStart(5)); assert.ok(r.targets.every(t => t.w === 50) && !/Training agent target/.test(r.why), 'deload week keeps the weights you last used');
+  logSets(weekStart(7), 'Tricep Pushdown', 'PUSH A', 50, [18, 17, 16]);
+  r = recFor('PUSH A', 'Tricep Pushdown', weekStart(8)); assert.ok(r.targets.every(t => t.w === 50) && !/Training agent target/.test(r.why), 'deload week keeps the weights you last used');
   vm.runInContext(`applyProgram(${J(withTarget('PUSH B', 'Barbell Bench Press', 200))})`, ctx);
   const wk = weekStart(16);
   logSets(run(`addDays(${J(wk)}, -7)`), 'Barbell Bench Press', 'PUSH B', 190, [5, 4, 3, 5, 4, 3]);

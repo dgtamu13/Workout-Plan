@@ -57,7 +57,7 @@ The user's primary goal is now **building lean mass as fast as possible while lo
 
 | Area | v0.1 | v0.2 |
 |---|---|---|
-| Deloads | Every 5th working week | Same, now implemented in the app: weeks 5, 10, 15, 20, 25 of the 28-week program. A pull-forward restarts the count. |
+| Deloads | Every 5th working week | Implemented in the app: the first is week 8, then every 5th week (13, 18, 23, 28) of the 28-week program. A pull-forward restarts the count. |
 | Stall swaps | "Agent swaps automatically" | Still automatic: the swap starts accepted, but the user can reject it in the review or undo the plan afterwards. The app checks the swap rules below. |
 | Calorie changes | Proposals for approval; 2-week lockout | The lockout is enforced by the app, not just the agent (since v0.5 it is weekly: 5 days). |
 | Cardio | Ceilings, HIIT/Zone 2 progression | Adds switching a push or pull Zone 2 day to HIIT (with approval), and the app enforces the ceilings. |
@@ -67,7 +67,7 @@ The user's primary goal is now **building lean mass as fast as possible while lo
 
 ## 1. Schedule and deloads
 
-- Fixed deload: **every 5th working week** (weeks 5, 10, 15, 20, 25 of the program). The app already applies the deload week's cuts; the agent does not need to reduce sets itself for a scheduled deload.
+- Fixed deload: **week 8, then every 5th working week** (weeks 8, 13, 18, 23, 28 of the program). The app already applies the deload week's cuts; the agent does not need to reduce sets itself for a scheduled deload.
 - Pull-forward deload fires when BOTH are true:
   - 2+ consecutive readiness check-ins score <= 2/5 on energy AND soreness (Fatigue tab), and
   - performance drops: rep targets missed in two sessions in a row (Workouts tab).
