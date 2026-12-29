@@ -60,14 +60,15 @@
     return { kcal: m * kg / 60 * min, steps, min, src: 'time' };
   }
 
-  // Lifting or core: time from the set timestamps when they look like a real session, otherwise about 3 (lift) or 1.5 (core) minutes a set.
+  // Lifting or core: the watch's active calories when typed in (w.kcal), otherwise 3 net METs over the session's time. That time comes from
+  // the set timestamps (long gaps are capped); sets typed in all at once afterwards count about 3 (lift) or 1.5 (core) minutes each.
   function strength(w, weightLb) {
     const sets = (w.exercises || []).filter(e => !e.skipped).flatMap(e => (e.sets || []).filter(s => num(s.r) > 0 || num(s.v) > 0));
     if (!sets.length) return { kcal: 0, min: 0, sets: 0 };
     const per = w.type === 'core' ? 1.5 : 3, guess = sets.length * per;
     const ts = sets.map(s => Date.parse(s.t)).filter(t => !isNaN(t)), span = ts.length === sets.length ? (Math.max(...ts) - Math.min(...ts)) / 60000 + per : 0;
-    const min = span >= guess * 0.5 && span <= guess * 1.75 ? span : guess;
-    return { kcal: 3 * weightLb * LB_KG / 60 * min, min, sets: sets.length };
+    const min = span >= guess * 0.5 ? Math.min(span, guess * 1.75) : guess, given = pos(w.kcal), ok = given !== null && given <= min * MAX_PER_MIN;
+    return { kcal: ok ? given : 3 * weightLb * LB_KG / 60 * min, min, sets: sets.length, src: ok ? 'watch' : 'time', ...(given && !ok ? { ignored: given } : {}) };
   }
 
   // The whole day. steps null = not logged, usualSteps stands in. Returns null without a weight.

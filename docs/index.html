@@ -1292,7 +1292,7 @@ function isDirty(id) {
 const didWorkout = (k, t) => { const w = workouts[`${k}_${t}`]; return !!w && !w.skipped; };
 const SKIP_REASONS = ['Rest / recovery', 'Sick or injured', 'Travel', 'No time', 'No equipment', 'Other'];
 function hasData(d) {
-  return d.exercises.some(e => e.skipped || (e.sets ? e.sets.some(s => num(s.r) !== null || num(s.v) !== null || num(s.w) !== null) : [e.duration, e.hr, e.distance, e.rounds, e.kcal, e.avgWatts, e.hrRec60, e.runStep].some(v => num(v) !== null))) || !!d.notes;
+  return d.exercises.some(e => e.skipped || (e.sets ? e.sets.some(s => num(s.r) !== null || num(s.v) !== null || num(s.w) !== null) : [e.duration, e.hr, e.distance, e.rounds, e.kcal, e.avgWatts, e.hrRec60, e.runStep].some(v => num(v) !== null))) || num(d.kcal) !== null || !!d.notes;
 }
 
 // ═══ History lookups + recommendations ══════════════════════════════
@@ -2444,6 +2444,8 @@ function submitBar(type, k, d) {
     else st = { cls:'', text:'Not submitted yet' };
   }
   return `<div class="submit-bar">
+    ${type === 'lift' ? `<label for="wKcal" class="field-label">Watch active calories (optional)</label>
+    <input id="wKcal" data-act="w-kcal" type="number" inputmode="decimal" min="0" step="1" value="${d.kcal ?? ''}" style="margin-bottom:12px">` : ''}
     <label for="notes" class="field-label">${TYPES[type]} notes</label>
     <textarea id="notes" data-act="notes" placeholder="Energy, pain, machine settings, anything to remember next time">${esc(d.notes || '')}</textarea>
     <div class="submit-row">
@@ -2530,6 +2532,7 @@ function workoutRows(list) {
   const rows = [CSV_HEAD];
   for (const w of list.slice().sort((a, b) => a.date.localeCompare(b.date) || (TYPE_ORDER[a.type] ?? 9) - (TYPE_ORDER[b.type] ?? 9))) {
     if (w.skipped) { rows.push([w.date, w.session, TYPES[w.type], '(whole workout)', '', 'Yes', '', '', '', '', '', '', '', '', '', '', '', '', w.notes, '', '', '', '', '', '', '', 'Yes', w.skipReason || '', '', '', ...timeCols(w)]); continue; }
+    let kcalLeft = w.type === 'lift' ? w.kcal ?? '' : ''; // the session's watch calories go on its first row only
     for (const e of w.exercises) {
       const base = [w.date, w.session, TYPES[w.type], e.name, e.planned, e.skipped ? 'Yes' : 'No'];
       if (w.type === 'cardio') rows.push([...base, '', '', '', '', '', e.machine, e.duration, e.hr, e.maxhr, e.distance, e.rounds, e.level, w.notes, '', '', '', e.workSec, e.restSec, e.avgWatts, e.hrRec60, '', '', '', '', ...timeCols(w), e.runStep ?? '', (RUN_RESULTS.find(x => x[0] === e.runResult) || [])[1] || '', e.kcal ?? '']);
@@ -2541,7 +2544,7 @@ function workoutRows(list) {
         e.sets.forEach((s, j) => { const rw = c == null || num(s.w) === null ? null : num(s.w) * c, est = lift ? e1rm(rw, num(s.r)) : null; rows.push([...base, j + 1,
           s.w, lift ? s.r : '', w.type === 'core' ? s.v : '', w.type === 'core' ? e.unit : `${{ pl:'plate' }[wUnit(e)] || wUnit(e)}×reps`,
           mach, '', '', '', '', '', '', j === 0 ? w.notes : '', mg, est ?? '', prior && est > prior.v ? 'Yes' : '', '', '', '', '', '', '',
-          rw == null ? '' : Math.round(rw * 10) / 10, lift ? ref || (refId === '' ? '(not set)' : '') : '', ...timeCols(w, s, prevT)]); if (s.t) prevT = s.t; });
+          rw == null ? '' : Math.round(rw * 10) / 10, lift ? ref || (refId === '' ? '(not set)' : '') : '', ...timeCols(w, s, prevT), '', '', kcalLeft]); kcalLeft = ''; if (s.t) prevT = s.t; });
       }
     }
   }
@@ -2618,6 +2621,7 @@ main.addEventListener('input', e => {
     if (cw) { cw.hidden = !wl.length; cw.innerHTML = wl.map(x => esc(x.msg)).join('<br>'); }
     touch();
   } else if (act === 'notes') { curDraft().notes = t.value; touch(); }
+  else if (act === 'w-kcal') { const d = curDraft(); if (num(t.value) > 0) d.kcal = num(t.value); else delete d.kcal; touch(); }
   else if (act === 'psearch') { _debouncedPickSearch(t); }
   else if (act === 'hf' && t.dataset.f === 'q') { hf.q = t.value; hf.limit = 60; refreshHistoryList(); }
 });
@@ -3365,7 +3369,7 @@ function energyHTML(k, meal) {
     rest: ['Resting', 'from your weight and body fat'], digestion: ['Digesting food', '10% of what you ate'], other: ['Other movement', 'standing, chores, fidgeting'],
     watch: ['Active calories from your watch', 'steps and workouts included'],
     steps: [`Steps outside workouts`, `${kc(p.outside)} of ${kc(p.total)}${e.stepsGuessed ? ', assumed' : ''}${p.inside ? `; the other ${kc(p.inside)} are in your cardio` : ''}`],
-    lift: ['Lifting', `${p.sets} sets, ${Math.round(p.min)} min`], core: ['Core', `${p.sets} sets, ${Math.round(p.min)} min`], cardio: [p.name, `${p.min ? `${Math.round(p.min)} min, ` : ''}${src[p.src]}${p.ignored ? `; ${kc(p.ignored)} from the watch looks wrong and is not used` : ''}`],
+    lift: ['Lifting', `${p.sets} sets, ${Math.round(p.min)} min, ${p.src === 'watch' ? 'from your watch' : 'estimated'}${p.ignored ? `; ${kc(p.ignored)} from the watch looks wrong and is not used` : ''}`], core: ['Core', `${p.sets} sets, ${Math.round(p.min)} min`], cardio: [p.name, `${p.min ? `${Math.round(p.min)} min, ` : ''}${src[p.src]}${p.ignored ? `; ${kc(p.ignored)} from the watch looks wrong and is not used` : ''}`],
   })[p.key];
   const rows = e.parts.map(p => { const [a, b] = label(p); return `<tr><td>${esc(a)}<div class="note">${esc(b)}</div></td><td class="m">${kc(p.kcal)}</td></tr>`; }).join('');
   // Workouts whose planned date and actual day differ: say where they count and let the user move them.

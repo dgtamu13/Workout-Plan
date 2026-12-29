@@ -51,6 +51,12 @@ check('Lifting time comes from set stamps when plausible, else from the set coun
   near(E.strength(mk(at), W).min, 79, 0.1); near(E.strength(mk(() => at(0)), W).min, 60, 0); near(E.strength(mk(() => undefined), W).kcal, 240, 1);
   assert.strictEqual(E.strength({ type: 'lift', exercises: [{ skipped: true, sets: [{ w: 0, r: 5 }] }] }, W).kcal, 0);
 });
+check('Lifting uses watch calories when given and believable; a long session is capped, not cut to the guess', () => {
+  const mk = (gap, kcal) => ({ type: 'lift', kcal, exercises: [{ sets: Array.from({ length: 20 }, (_, i) => ({ w: 100, r: 8, t: new Date(Date.UTC(2026, 11, 1, 12, i * gap)).toISOString() })) }] });
+  assert.strictEqual(E.strength(mk(4, 384), W).kcal, 384); assert.strictEqual(E.strength(mk(4, 384), W).src, 'watch');
+  const bad = E.strength(mk(4, 7341), W); assert.strictEqual(bad.ignored, 7341); assert.strictEqual(bad.src, 'time'); near(bad.kcal, 316, 1);
+  near(E.strength(mk(8), W).min, 105, 0);
+});
 check('Total equals the parts, and the deficit is burn minus food', () => { const d = cardioDay(walk); near(d.parts.reduce((a, p) => a + p.kcal, 0), d.burn, 3); near(d.deficit, d.burn - d.eaten, 1); });
 check('No weight gives no estimate; no food gives no deficit status', () => { assert.strictEqual(E.day({ weight: null }), null); assert.strictEqual(cardioDay(walk, { eaten: 0 }).status, 'no-food'); });
 check('A half-logged day is partial unless marked complete', () => {
