@@ -101,6 +101,7 @@ Everything is timestamped. Each set records when its weight and reps were both e
 **Calorie deficit.** The Meals tab shows eaten, estimated burn and the difference for the day, with a breakdown; Progress charts it with a 7-day average next to what the scale trend implies (1 lb a week = 500 kcal a day). It is an estimate, give or take about 250 kcal.
 - Burn is resting (Katch-McArdle from your 7-day weight and 14-day body fat) + 10% of food + 10% of resting for other movement + steps + submitted workouts. Workout calories are net of resting, and the steps inside walking, running and stair sessions are taken off the day's steps, so nothing counts twice.
 - Cardio uses, in order, **Active calories** from your watch, treadmill speed and incline, run distance, or time on the machine. If the day's **Move calories, whole day** is on the Body tab, it replaces steps, workouts and other movement. A Move number over 3,000, or a cardio number over 25 kcal a minute, is taken as a typo (often the step count): it is flagged and not used.
+- Lifting uses the **Watch active calories** typed above the lifting notes, otherwise about 3 METs above resting over the time between your first and last set.
 - Without logged steps your 28-day average is used. A saved day under 60% of its calorie target counts as partly logged and stays out of the averages unless you tap **That was everything I ate**. Today is never in the averages.
 - A workout started 1 to 7 days after its planned date counts on the day it was started; a button on the card moves it (`burnDate`).
 
