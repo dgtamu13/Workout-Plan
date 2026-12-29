@@ -2915,6 +2915,7 @@ function bodyDerived(d) {
     tile('Lean mass', lean ? `${r1(lean)} lb` : '—', dl !== null ? `${sgn(dl)} lb ${since}` : '', dl >= 0 ? 'up' : 'down') +
     tile('Muscle', mu ? `${r1(w * mu / 100)} lb` : '—', mu ? `${mu}% of weight` : '');
 }
+const activeWarn = v => num(v) > EnergyLib.MAX_ACTIVE ? `${(+v).toLocaleString()} is too high for one day's Move calories, so it is not used in your deficit. If it is your step count, put it under Steps and clear this box.` : '';
 function renderBody() {
   const k = keyOf(selected), d = getBodyDraft(k);
   const list = bodyEntries();
@@ -2929,8 +2930,11 @@ function renderBody() {
       <div id="bDerived" class="kv" style="margin-top:16px">${bodyDerived(d)}</div>
     </div>
     <div class="card"><h3>Steps <span>goal ${STEPS_GOAL[0].toLocaleString()}–${STEPS_GOAL[1].toLocaleString()} a day</span></h3>
-      <div class="grid-form">${fld('steps', 'Steps (the day total, from your phone or watch)', '100')}${fld('active', 'Active calories, whole day (Move ring, optional)', '10')}</div>
-      <div class="note" style="margin-top:8px">${stepsAvg(k) ? `7-day average <b>${stepsAvg(k).toLocaleString()}</b> steps${stepsAvg(k) < STEPS_GOAL[0] ? '. Below goal: add a walk before cutting calories.' : '.'}` : 'Log the day\'s total in the evening or the next morning. Steps burn fat without costing recovery.'} Enter active calories only if you wore the watch all day: they replace the app's own step and workout estimates in your deficit.</div>
+      <div class="grid-form">${fld('steps', 'Steps (the day total, from your phone or watch)', '100')}</div>
+      <div class="note" style="margin-top:8px">${stepsAvg(k) ? `7-day average <b>${stepsAvg(k).toLocaleString()}</b> steps${stepsAvg(k) < STEPS_GOAL[0] ? '. Below goal: add a walk before cutting calories.' : '.'}` : 'Log the day\'s total in the evening or the next morning. Steps burn fat without costing recovery.'}</div>
+      <div class="grid-form" style="margin-top:16px">${fld('active', 'Move calories, whole day (optional, not steps)', '10')}</div>
+      <div id="bActive" class="trend-alert warn" style="margin-top:8px" ${activeWarn(d.active) ? '' : 'hidden'}>${activeWarn(d.active)}</div>
+      <div class="note" style="margin-top:8px">The watch's red Move ring total, usually 400 to 1,200. Enter it only if you wore the watch all day: it replaces the app's own step and workout estimates in your deficit.</div>
     </div>
     ${submitBar2('body', k, d.notes, bodyLog[k], bodyDirty(k), 'How you slept, travel, a big salty dinner, anything that skews the scale')}
     ${bodyLog[k] ? `<div style="margin-top:8px"><button class="mini danger" data-act="b-del">Delete this entry</button></div>` : ''}
@@ -3361,7 +3365,7 @@ function energyHTML(k, meal) {
     rest: ['Resting', 'from your weight and body fat'], digestion: ['Digesting food', '10% of what you ate'], other: ['Other movement', 'standing, chores, fidgeting'],
     watch: ['Active calories from your watch', 'steps and workouts included'],
     steps: [`Steps outside workouts`, `${kc(p.outside)} of ${kc(p.total)}${e.stepsGuessed ? ', assumed' : ''}${p.inside ? `; the other ${kc(p.inside)} are in your cardio` : ''}`],
-    lift: ['Lifting', `${p.sets} sets, ${Math.round(p.min)} min`], core: ['Core', `${p.sets} sets, ${Math.round(p.min)} min`], cardio: [p.name, `${p.min ? `${Math.round(p.min)} min, ` : ''}${src[p.src]}`],
+    lift: ['Lifting', `${p.sets} sets, ${Math.round(p.min)} min`], core: ['Core', `${p.sets} sets, ${Math.round(p.min)} min`], cardio: [p.name, `${p.min ? `${Math.round(p.min)} min, ` : ''}${src[p.src]}${p.ignored ? `; ${kc(p.ignored)} from the watch looks wrong and is not used` : ''}`],
   })[p.key];
   const rows = e.parts.map(p => { const [a, b] = label(p); return `<tr><td>${esc(a)}<div class="note">${esc(b)}</div></td><td class="m">${kc(p.kcal)}</td></tr>`; }).join('');
   // Workouts whose planned date and actual day differ: say where they count and let the user move them.
@@ -3372,10 +3376,11 @@ function energyHTML(k, meal) {
   const notes = [];
   if (!has) notes.push('Check off what you ate to see the deficit.');
   else if (today) notes.push('Burned is for the whole day, so the deficit shrinks as you log more food. Workouts count once you submit them.');
+  if (e.ignoredActive) notes.push(`The Body tab has ${kc(e.ignoredActive)} Move calories for this day. That is too high and looks like a step count, so it is not used.`);
   if (e.stepsGuessed && !e.watch) notes.push(`No steps logged for this day, so ${stepsAvg(k, 28) ? 'your 28-day average' : `${kc(EnergyLib.DEFAULT_STEPS)}`} is used.`);
   return `${head}<div class="kv">${tile('Eaten', has ? kc(e.eaten) : '—', 'kcal')}${tile('Burned', kc(e.burn), e.watch ? 'watch + resting' : 'estimated')}${tile(today ? 'So far' : 'Result', has ? gap(e.deficit) : '—', `goal ${kc(DEFICIT_GOAL)} under`)}</div>
     ${notes.map(n => `<div class="note" style="margin-top:8px">${n}</div>`).join('')}
-    ${e.stepsGuessed && !e.watch ? `<div style="margin-top:8px"><button class="mini" data-act="goto-tab" data-tab="body">Add steps</button></div>` : ''}
+    ${(e.stepsGuessed || e.ignoredActive) && !e.watch ? `<div style="margin-top:8px"><button class="mini" data-act="goto-tab" data-tab="body">${e.ignoredActive ? 'Fix it on the Body tab' : 'Add steps'}</button></div>` : ''}
     ${!today && mealLog[k] && e.status === 'partial' ? `<div class="note" style="margin-top:8px">This is under ${EnergyLib.PARTIAL * 100}% of the day's target, so it looks partly logged and is left out of your averages. <button class="mini" data-act="en-full">That was everything I ate</button></div>` : ''}
     ${moved}
     <details class="hw" data-key="burn" style="margin-top:12px" ${openDetails.has('burn') ? 'open' : ''}><summary><span class="hw-date">How burned adds up</span><span class="hw-sum">${kc(e.burn)} kcal</span></summary><div class="hw-body"><div class="htable-wrap"><table class="htable"><tbody>${rows}<tr class="tot"><td>Total</td><td class="m">${kc(e.burn)}</td></tr></tbody></table></div></div></details>`;
@@ -3898,7 +3903,7 @@ main.addEventListener('toggle', e => { const d = e.target; if (d.tagName === 'DE
 main.addEventListener('input', e => {
   const t = e.target, act = t.dataset.act; if (!act) return;
   const k = keyOf(selected);
-  if (act === 'b-f') { const d = getBodyDraft(k); d[t.dataset.f] = num(t.value); const el = document.getElementById('bDerived'); if (el) el.innerHTML = bodyDerived(d); touch2('body'); }
+  if (act === 'b-f') { const d = getBodyDraft(k); d[t.dataset.f] = num(t.value); const el = document.getElementById('bDerived'); if (el) el.innerHTML = bodyDerived(d); const aw = document.getElementById('bActive'); if (aw) { aw.textContent = activeWarn(d.active); aw.hidden = !aw.textContent; } touch2('body'); }
   else if (act === 'body-notes') { getBodyDraft(k).notes = t.value; touch2('body'); }
   else if (act === 'meals-notes') { getMealDraft(k).notes = t.value; touch2('meals'); }
   else if (act === 'm-g') {

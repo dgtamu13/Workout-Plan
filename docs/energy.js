@@ -13,6 +13,8 @@
   const STEP_KCAL_KG = 0.0005;     // about 40 kcal per 1,000 steps at 80 kg
   const DEFAULT_STEPS = 5000;      // used only when no steps were ever logged
   const PARTIAL = 0.6;             // a day under 60% of its calorie target is taken as not fully logged
+  const MAX_ACTIVE = 3000;         // whole-day active calories above this are taken as a typo, usually the step count in the wrong box
+  const MAX_PER_MIN = 25;          // the same check for one cardio session, per minute (2,500 in all when its time is not logged)
   const num = v => (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v;
   const pos = v => { const n = num(v); return n > 0 ? n : null; };
 
@@ -31,6 +33,7 @@
 
   // Net METs (above resting) when speed, distance or watch calories are not logged: [Zone 2, HIIT including its rests and warm-up].
   const METS = [[/row/i, [5.5, 6]], [/bike|cycl/i, [5.5, 6]], [/stair/i, [6.5, 7]], [/run|track/i, [6.5, 7.5]], [/walk/i, [3.5, 4]], [/treadmill/i, [5, 6.5]]];
+  const activeOk = v => pos(v) !== null && +v <= MAX_ACTIVE;
   const minutes = e => pos(e.duration) || (pos(e.rounds) ? e.rounds * ((num(e.workSec) || 30) + (num(e.restSec) || 30)) / 60 + 5 : 0);
 
   // One cardio exercise -> { kcal (net of resting), steps (taken inside it), min, src: 'watch' | 'speed' | 'distance' | 'time' }
@@ -38,10 +41,12 @@
     const none = { kcal: 0, steps: 0, min: 0, src: null };
     if (!e || e.skipped) return none;
     const min = minutes(e), kg = weightLb * LB_KG, mach = e.machine || '', hiit = (e.planned || e.name) === 'HIIT';
-    if (!min && !pos(e.kcal)) return none;
+    const given = pos(e.kcal), kcalOk = given !== null && given <= (min ? min * MAX_PER_MIN : 2500);
+    if (!min && !kcalOk) return none;
+    if (given && !kcalOk) return { ...cardio({ ...e, kcal: null }, weightLb), ignored: given };
     const run = /\brun|track/i.test(mach) || !!e.runResult, foot = run || /treadmill|walk|stair/i.test(mach);
     const steps = foot ? Math.round(min * (run ? 140 : /stair/i.test(mach) ? 90 : 105)) : 0;
-    if (pos(e.kcal)) return { kcal: +e.kcal, steps, min, src: 'watch' };
+    if (given) return { kcal: given, steps, min, src: 'watch' };
     const km = (pos(e.distance) || 0) * MI_KM;
     if (run && km) return { kcal: 0.9 * kg * km, steps, min, src: 'distance' };
     if (foot && !run && !hiit && !/stair/i.test(mach)) { // steady walking or treadmill: the ACSM equations, without their resting term
@@ -70,7 +75,8 @@
     if (!pos(weight)) return null;
     const rest = resting(weight, num(bf)), food = pos(eaten) || 0, digestion = food * 0.1, parts = [{ key: 'rest', kcal: rest }, { key: 'digestion', kcal: digestion }];
     let stepsGuessed = false;
-    if (pos(active)) parts.push({ key: 'watch', kcal: +active });
+    const watch = activeOk(active);
+    if (watch) parts.push({ key: 'watch', kcal: +active });
     else {
       const cards = [];
       let inside = 0;
@@ -85,7 +91,7 @@
     }
     const burn = parts.reduce((a, p) => a + p.kcal, 0);
     const status = !food ? 'no-food' : !full && pos(target) && food < target * PARTIAL ? 'partial' : 'ok';
-    return { burn: Math.round(burn), eaten: Math.round(food), deficit: Math.round(burn - food), status, stepsGuessed, watch: !!pos(active), parts: parts.map(p => ({ ...p, kcal: Math.round(p.kcal) })) };
+    return { burn: Math.round(burn), eaten: Math.round(food), deficit: Math.round(burn - food), status, stepsGuessed, watch, ignoredActive: watch ? null : pos(active), parts: parts.map(p => ({ ...p, kcal: Math.round(p.kcal) })) };
   }
 
   // Average daily deficit that a weight trend (lb per week, negative = losing) implies.
@@ -93,5 +99,5 @@
   // Mean of the deficits that count; null when fewer than minN.
   function average(list, minN = 1) { const xs = list.filter(x => x !== null && x !== undefined); return xs.length >= minN ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null; }
 
-  return { resting, parseLevel, cardio, strength, day, fromTrend, average, PARTIAL, DEFAULT_STEPS, KCAL_PER_LB };
+  return { MAX_ACTIVE, activeOk, resting, parseLevel, cardio, strength, day, fromTrend, average, PARTIAL, DEFAULT_STEPS, KCAL_PER_LB };
 });
