@@ -693,6 +693,7 @@ body.resting .main { padding-bottom:120px; }
 <script src="drive-sync.js"></script>
 <script src="program.js"></script>
 <script src="machines.js"></script>
+<script src="energy.js"></script>
 <script src="plan-proposal.js"></script>
 <script src="sheets-sync.js"></script>
 <script src="food-lookup.js"></script>
@@ -1291,7 +1292,7 @@ function isDirty(id) {
 const didWorkout = (k, t) => { const w = workouts[`${k}_${t}`]; return !!w && !w.skipped; };
 const SKIP_REASONS = ['Rest / recovery', 'Sick or injured', 'Travel', 'No time', 'No equipment', 'Other'];
 function hasData(d) {
-  return d.exercises.some(e => e.skipped || (e.sets ? e.sets.some(s => num(s.r) !== null || num(s.v) !== null || num(s.w) !== null) : [e.duration, e.hr, e.distance, e.rounds, e.avgWatts, e.hrRec60, e.runStep].some(v => num(v) !== null))) || !!d.notes;
+  return d.exercises.some(e => e.skipped || (e.sets ? e.sets.some(s => num(s.r) !== null || num(s.v) !== null || num(s.w) !== null) : [e.duration, e.hr, e.distance, e.rounds, e.kcal, e.avgWatts, e.hrRec60, e.runStep].some(v => num(v) !== null))) || !!d.notes;
 }
 
 // ═══ History lookups + recommendations ══════════════════════════════
@@ -2424,6 +2425,7 @@ function cardioRow(ex, session, k) {
         ${f('cHr','hr','Avg HR (bpm)', hiit ? '' : Z2[0] + '–' + Z2[1], '1')}
         ${f('cMax','maxhr','Max HR (bpm)', '', '1')}
         ${f('cDist','distance','Distance (mi)', '', '0.01')}
+        ${f('cKcal','kcal','Watch active calories', '', '1', !hiit)}
         ${hiit ? f('cRounds','rounds','Rounds', rec.rounds, '1') : ''}
         <label class="${hiit ? '' : 'full'}"><span class="field-label">Speed / level</span><input id="cLevel" type="text" data-act="cf" data-f="level" placeholder="e.g. 3.6 mph, 10% incline" value="${esc(ex.level || '')}" ${dis}></label>
         ${hiit ? f('cWork', 'workSec', 'Work (s)', ps.work ?? '', '1') + f('cRest', 'restSec', 'Rest (s)', ps.rest ?? '', '1') + f('cWatts', 'avgWatts', 'Avg watts', '', '1') + f('cRec60', 'hrRec60', 'HR recovery 60s (bpm drop, optional)', '', '1') : ''}
@@ -2519,7 +2521,7 @@ function renderHistory() {
 }
 
 // ═══ CSV ════════════════════════════════════════════════════════════
-const CSV_HEAD = ['Date','Session','Type','Exercise','Planned Exercise','Skipped','Set','Weight','Reps','Value','Unit','Machine','Duration (min)','Avg HR (bpm)','Max HR (bpm)','Distance (mi)','Rounds','Speed/Level','Notes','Muscle Group','e1RM (lb)','PR','Work (s)','Rest (s)','Avg Watts','HR Recovery 60s','Workout Skipped','Skip Reason','Ref Weight (lb)','Ref Machine','Started At','Set Logged At','Rest Before Set (s)','Submitted At','Run Step','Run Result'];
+const CSV_HEAD = ['Date','Session','Type','Exercise','Planned Exercise','Skipped','Set','Weight','Reps','Value','Unit','Machine','Duration (min)','Avg HR (bpm)','Max HR (bpm)','Distance (mi)','Rounds','Speed/Level','Notes','Muscle Group','e1RM (lb)','PR','Work (s)','Rest (s)','Avg Watts','HR Recovery 60s','Workout Skipped','Skip Reason','Ref Weight (lb)','Ref Machine','Started At','Set Logged At','Rest Before Set (s)','Submitted At','Run Step','Run Result','Active Calories'];
 const cq = v => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const TYPE_ORDER = { lift:0, core:1, cardio:2 };
 // Timestamp columns: workout start, when this set was logged, seconds since the previous logged set of the same exercise, workout submit.
@@ -2530,7 +2532,7 @@ function workoutRows(list) {
     if (w.skipped) { rows.push([w.date, w.session, TYPES[w.type], '(whole workout)', '', 'Yes', '', '', '', '', '', '', '', '', '', '', '', '', w.notes, '', '', '', '', '', '', '', 'Yes', w.skipReason || '', '', '', ...timeCols(w)]); continue; }
     for (const e of w.exercises) {
       const base = [w.date, w.session, TYPES[w.type], e.name, e.planned, e.skipped ? 'Yes' : 'No'];
-      if (w.type === 'cardio') rows.push([...base, '', '', '', '', '', e.machine, e.duration, e.hr, e.maxhr, e.distance, e.rounds, e.level, w.notes, '', '', '', e.workSec, e.restSec, e.avgWatts, e.hrRec60, '', '', '', '', ...timeCols(w), e.runStep ?? '', (RUN_RESULTS.find(x => x[0] === e.runResult) || [])[1] || '']);
+      if (w.type === 'cardio') rows.push([...base, '', '', '', '', '', e.machine, e.duration, e.hr, e.maxhr, e.distance, e.rounds, e.level, w.notes, '', '', '', e.workSec, e.restSec, e.avgWatts, e.hrRec60, '', '', '', '', ...timeCols(w), e.runStep ?? '', (RUN_RESULTS.find(x => x[0] === e.runResult) || [])[1] || '', e.kcal ?? '']);
       else {
         const mg = w.type === 'lift' ? musclesOf(e.name).join(' / ') : 'Core';
         const prior = w.type === 'lift' && !e.skipped ? bestBefore(e.name, w.date) : null;
@@ -2548,10 +2550,10 @@ function workoutRows(list) {
 const rowsToCSV = rows => rows.map(r => r.map(cq).join(',')).join('\r\n');
 function toCSV(list) { return rowsToCSV(workoutRows(list)); }
 function bodyRows() {
-  const rows = [['Date','Weight (lb)','Body Fat (%)','Muscle (%)','Waist (in)','Lean Mass (lb)','Fat Mass (lb)','7-day Avg Weight (lb)','Notes','Logged At','Steps']];
+  const rows = [['Date','Weight (lb)','Body Fat (%)','Muscle (%)','Waist (in)','Lean Mass (lb)','Fat Mass (lb)','7-day Avg Weight (lb)','Notes','Logged At','Steps','Active Calories']];
   const all = bodyEntries();
   Object.values(bodyLog).filter(e => BODY_NUM.some(f => num(e[f]) > 0)).sort((a, b) => a.date.localeCompare(b.date))
-    .forEach(e => rows.push([e.date, e.weight, e.bf, e.muscle, e.waist, leanOf(e) ? r1(leanOf(e)) : '', fatOf(e) ? r1(fatOf(e)) : '', avg7(all, e.date) ? r1(avg7(all, e.date)) : '', e.notes, stamp(e.submittedAt), e.steps ?? '']));
+    .forEach(e => rows.push([e.date, e.weight, e.bf, e.muscle, e.waist, leanOf(e) ? r1(leanOf(e)) : '', fatOf(e) ? r1(fatOf(e)) : '', avg7(all, e.date) ? r1(avg7(all, e.date)) : '', e.notes, stamp(e.submittedAt), e.steps ?? '', e.active ?? '']));
   return rows;
 }
 function bodyCSV() { return rowsToCSV(bodyRows()); }
@@ -2641,7 +2643,7 @@ main.addEventListener('change', e => {
   if (act === 'skip') {
     const ex = curDraft().exercises[+t.dataset.i];
     ex.skipped = t.checked;
-    if (tab === 'cardio') { if (t.checked) { Object.assign(ex, { duration:0, hr:0, maxhr:0, distance:0, rounds:0 }); delete ex.runResult; delete ex.runStep; } else Object.assign(ex, { duration:null, hr:null, maxhr:null, distance:null, rounds:null }); }
+    if (tab === 'cardio') { if (t.checked) { Object.assign(ex, { duration:0, hr:0, maxhr:0, distance:0, rounds:0 }); delete ex.kcal; delete ex.runResult; delete ex.runStep; } else Object.assign(ex, { duration:null, hr:null, maxhr:null, distance:null, rounds:null }); }
     else ex.sets = ex.sets.map(() => t.checked ? (tab === 'lift' ? { w:0, r:0 } : { v:0, w:0 }) : (tab === 'lift' ? { w:null, r:null } : { v:null, w:null }));
     touch(); renderNow();
   } else if (act === 'session') {
@@ -2839,7 +2841,7 @@ const openDetails = new Set();
 const SLOTS = ['Breakfast','Lunch','Snack','Dinner'];
 const SLOT_TIME = { Breakfast:'8:00 am', Lunch:'12:30 pm', Snack:'4:00 pm', Dinner:'7:30 pm' };
 const BODY_F = ['weight','bf','muscle','waist'];
-const BODY_NUM = [...BODY_F, 'steps']; // steps (daily total, goal 8,000-10,000) are saved with the day's body entry, alone if need be
+const BODY_NUM = [...BODY_F, 'steps', 'active']; // steps (daily total, goal 8,000-10,000) and the watch's active calories are saved with the day's body entry, alone if need be
 const STEPS_GOAL = [8000, 10000];
 const stepDays = () => Object.values(bodyLog).filter(e => num(e.steps) > 0).sort((a, b) => a.date.localeCompare(b.date));
 function stepsAvg(k, n = 7) { const lo = addDays(k, -(n - 1)), l = stepDays().filter(e => e.date >= lo && e.date <= k); return l.length ? Math.round(l.reduce((a, e) => a + e.steps, 0) / l.length) : null; }
@@ -2892,7 +2894,7 @@ function bodyCoach(k) {
 }
 function getBodyDraft(k) {
   const id = `${k}_body`;
-  if (!drafts[id]) { const s = bodyLog[k]; drafts[id] = s ? stripMeta(clone(s)) : { date:k, weight:null, bf:null, muscle:null, waist:null, steps:null, notes:'' }; }
+  if (!drafts[id]) { const s = bodyLog[k]; drafts[id] = s ? stripMeta(clone(s)) : { date:k, weight:null, bf:null, muscle:null, waist:null, steps:null, active:null, notes:'' }; }
   return drafts[id];
 }
 function bodyDirty(k) {
@@ -2927,8 +2929,8 @@ function renderBody() {
       <div id="bDerived" class="kv" style="margin-top:16px">${bodyDerived(d)}</div>
     </div>
     <div class="card"><h3>Steps <span>goal ${STEPS_GOAL[0].toLocaleString()}–${STEPS_GOAL[1].toLocaleString()} a day</span></h3>
-      <div class="grid-form">${fld('steps', 'Steps (the day total, from your phone or watch)', '100')}</div>
-      <div class="note" style="margin-top:8px">${stepsAvg(k) ? `7-day average <b>${stepsAvg(k).toLocaleString()}</b> steps${stepsAvg(k) < STEPS_GOAL[0] ? '. Below goal: add a walk before cutting calories.' : '.'}` : 'Log the day\'s total in the evening or the next morning. Steps burn fat without costing recovery.'}</div>
+      <div class="grid-form">${fld('steps', 'Steps (the day total, from your phone or watch)', '100')}${fld('active', 'Active calories, whole day (Move ring, optional)', '10')}</div>
+      <div class="note" style="margin-top:8px">${stepsAvg(k) ? `7-day average <b>${stepsAvg(k).toLocaleString()}</b> steps${stepsAvg(k) < STEPS_GOAL[0] ? '. Below goal: add a walk before cutting calories.' : '.'}` : 'Log the day\'s total in the evening or the next morning. Steps burn fat without costing recovery.'} Enter active calories only if you wore the watch all day: they replace the app's own step and workout estimates in your deficit.</div>
     </div>
     ${submitBar2('body', k, d.notes, bodyLog[k], bodyDirty(k), 'How you slept, travel, a big salty dinner, anything that skews the scale')}
     ${bodyLog[k] ? `<div style="margin-top:8px"><button class="mini danger" data-act="b-del">Delete this entry</button></div>` : ''}
@@ -3311,14 +3313,104 @@ function renderMeals() {
       <label class="sess" style="margin-left:0"><span class="field-label">Menu</span><select data-act="m-menu" id="mMenu">${menus.map(m => `<option value="${esc(m)}" ${m === d.menu ? 'selected' : ''}>${esc(m)} · ${esc(plan.menus[m].name)}</option>`).join('')}</select></label>
     </div></div>
     <div class="card" id="mTotals">${totalsHTML(d)}</div>
+    <div class="card" id="mEnergy">${energyHTML(k, d)}</div>
     ${SLOTS.map(s => slotHTML(d, s)).join('')}
     ${submitBar2('meals', k, d.notes, mealLog[k], mealDirty(k), 'Hunger, cravings, anything you swapped or ate out')}
     <div style="margin-top:14px">${prepHTML(k)}${planHTML()}${addFoodHTML()}</div>`;
 }
 function refreshMealNums(d) {
   const el = document.getElementById('mTotals'); if (el) el.innerHTML = totalsHTML(d);
+  const en = document.getElementById('mEnergy'); if (en) en.innerHTML = energyHTML(d.date, d);
   SLOTS.forEach(slot => { const s = document.getElementById(`ms-${slot}`); if (s) { const t = sumMac(d.items.filter(i => i.slot === slot), it => it.on); s.textContent = `${Math.round(t.kcal)} kcal · ${Math.round(t.p)} g P`; } });
   d.items.forEach((it, i) => { const c = document.getElementById(`mf-${i}`); if (c) { const m = mac(it.food, it.g); c.innerHTML = `${Math.round(m.kcal)} kcal<br>${r1(m.p)} g P`; } });
+}
+
+// ── Deficit: eaten minus an estimated burn (formulas in energy.js) ──
+const DEFICIT_GOAL = Math.round(EnergyLib.fromTrend(RATE_TARGET)); // about 1 lb a week
+const kc = v => Math.round(v).toLocaleString();
+// The day a workout's calories belong to. A session done a few days after its planned date counts on the day it was started
+// (a session that runs past midnight stays on the day it began); burnDate is the user's own choice and wins.
+function doneOn(w) {
+  if (!w.startedAt || isNaN(Date.parse(w.startedAt))) return w.date;
+  const s = keyOf(new Date(Date.parse(w.startedAt) - 4 * 3600000)), lag = daysBetween(w.date, s);
+  return lag >= 1 && lag <= 7 ? s : w.date;
+}
+const burnDay = w => w.burnDate || doneOn(w);
+// Everything the day estimates need, gathered once so a long range stays quick.
+function energyIndex() {
+  const byDay = {}, body = bodyEntries();
+  Object.entries(workouts).forEach(([id, w]) => { if (!w.skipped) (byDay[burnDay(w)] ||= []).push({ ...w, id }); });
+  return { byDay, weights: body.filter(e => num(e.weight) > 0), fats: body.filter(e => num(e.bf) > 0) };
+}
+function energyDay(k, meal = mealLog[k], ix = energyIndex()) {
+  const near = (list, f, n) => { // average of the last n days, else the latest reading before, else the first one after
+    const lo = addDays(k, -n), l = list.filter(e => e.date > lo && e.date <= k), one = l.length ? null : list.filter(e => e.date <= k).pop() || list[0];
+    return l.length ? l.reduce((a, e) => a + +e[f], 0) / l.length : one ? +one[f] : null;
+  };
+  const eaten = meal ? (Object.keys(foods).length ? sumMac(meal.items || [], it => it.on).kcal : meal.totals?.kcal) : null;
+  return EnergyLib.day({ weight: near(ix.weights, 'weight', 7), bf: near(ix.fats, 'bf', 14), eaten, full: meal?.full,
+    target: meal?.target?.kcal ?? plan?.targets?.[meal?.dayType]?.kcal, steps: bodyLog[k]?.steps, usualSteps: stepsAvg(k, 28), active: bodyLog[k]?.active, workouts: ix.byDay[k] || [] });
+}
+const gap = v => v >= 0 ? `${kc(v)} under` : `${kc(-v)} over`;
+function energyHTML(k, meal) {
+  const e = energyDay(k, meal), today = k === todayKey(), head = `<h3>Deficit <span>estimate, give or take 250 kcal</span></h3>`;
+  if (!e) return `${head}<div class="note">Log your weight on the Body tab and the app can estimate what you burn.</div>`;
+  const has = e.status !== 'no-food';
+  const src = { watch:'from your watch', speed:'from speed and incline', distance:'from distance', time:'from time' };
+  const label = p => ({
+    rest: ['Resting', 'from your weight and body fat'], digestion: ['Digesting food', '10% of what you ate'], other: ['Other movement', 'standing, chores, fidgeting'],
+    watch: ['Active calories from your watch', 'steps and workouts included'],
+    steps: [`Steps outside workouts`, `${kc(p.outside)} of ${kc(p.total)}${e.stepsGuessed ? ', assumed' : ''}${p.inside ? `; the other ${kc(p.inside)} are in your cardio` : ''}`],
+    lift: ['Lifting', `${p.sets} sets, ${Math.round(p.min)} min`], core: ['Core', `${p.sets} sets, ${Math.round(p.min)} min`], cardio: [p.name, `${p.min ? `${Math.round(p.min)} min, ` : ''}${src[p.src]}`],
+  })[p.key];
+  const rows = e.parts.map(p => { const [a, b] = label(p); return `<tr><td>${esc(a)}<div class="note">${esc(b)}</div></td><td class="m">${kc(p.kcal)}</td></tr>`; }).join('');
+  // Workouts whose planned date and actual day differ: say where they count and let the user move them.
+  const moved = Object.entries(workouts).filter(([, w]) => !w.skipped && doneOn(w) !== w.date && (w.date === k || doneOn(w) === k)).map(([id, w]) => {
+    const at = burnDay(w), other = at === w.date ? doneOn(w) : w.date;
+    return `<div class="note" style="margin-top:8px">${TYPES[w.type]} planned for ${shortDate(w.date)} was logged ${shortDate(doneOn(w))}. It counts on ${shortDate(at)}. <button class="mini" data-act="en-move" data-id="${esc(id)}" data-k="${other}">Count it on ${shortDate(other)}</button></div>`;
+  }).join('');
+  const notes = [];
+  if (!has) notes.push('Check off what you ate to see the deficit.');
+  else if (today) notes.push('Burned is for the whole day, so the deficit shrinks as you log more food. Workouts count once you submit them.');
+  if (e.stepsGuessed && !e.watch) notes.push(`No steps logged for this day, so ${stepsAvg(k, 28) ? 'your 28-day average' : `${kc(EnergyLib.DEFAULT_STEPS)}`} is used.`);
+  return `${head}<div class="kv">${tile('Eaten', has ? kc(e.eaten) : '—', 'kcal')}${tile('Burned', kc(e.burn), e.watch ? 'watch + resting' : 'estimated')}${tile(today ? 'So far' : 'Result', has ? gap(e.deficit) : '—', `goal ${kc(DEFICIT_GOAL)} under`)}</div>
+    ${notes.map(n => `<div class="note" style="margin-top:8px">${n}</div>`).join('')}
+    ${e.stepsGuessed && !e.watch ? `<div style="margin-top:8px"><button class="mini" data-act="goto-tab" data-tab="body">Add steps</button></div>` : ''}
+    ${!today && mealLog[k] && e.status === 'partial' ? `<div class="note" style="margin-top:8px">This is under ${EnergyLib.PARTIAL * 100}% of the day's target, so it looks partly logged and is left out of your averages. <button class="mini" data-act="en-full">That was everything I ate</button></div>` : ''}
+    ${moved}
+    <details class="hw" data-key="burn" style="margin-top:12px" ${openDetails.has('burn') ? 'open' : ''}><summary><span class="hw-date">How burned adds up</span><span class="hw-sum">${kc(e.burn)} kcal</span></summary><div class="hw-body"><div class="htable-wrap"><table class="htable"><tbody>${rows}<tr class="tot"><td>Total</td><td class="m">${kc(e.burn)}</td></tr></tbody></table></div></div></details>`;
+}
+// Progress: the daily deficit, its 7-day average and what the scale says, all in kcal a day.
+function energySection(lo, hi) {
+  const ix = energyIndex(), end = hi < todayKey() ? hi : addDays(todayKey(), -1), all = ix.weights, memo = {}; // today is unfinished, so it never counts
+  const ded = k => { if (!(k in memo)) { const m = k <= end && mealLog[k], e = m ? energyDay(k, m, ix) : null; memo[k] = e && e.status === 'ok' ? e : null; } return memo[k]; };
+  const over = (k, n) => EnergyLib.average(dayRange(addDays(k, -(n - 1)), k).map(d => ded(d)?.deficit), n > 7 ? 7 : 3);
+  const scale = k => { const s = slope(all, k, 21, 'weight', 4, 7); return s ? Math.round(EnergyLib.fromTrend(s.perWeek)) : null; };
+  const days = lo <= end ? dayRange(lo, end) : [], counted = days.filter(ded), avg = EnergyLib.average(counted.map(d => ded(d).deficit)), sc = scale(hi);
+  const left = days.filter(d => mealLog[d] && !ded(d)).length;
+  let h = `<div class="sec-title" style="--sc:var(--green)">Calorie deficit</div><div class="card tiles"><div class="kv">
+    ${tile('From your logs', avg === null ? '—' : gap(avg), counted.length ? `a day, ${counted.length} of ${days.length} days logged` : 'no full days logged')}
+    ${tile('From the scale', sc === null ? '—' : gap(sc), sc === null ? 'needs 4 weigh-ins over a week' : 'a day, last 3 weeks')}
+    ${tile('Goal', `${kc(DEFICIT_GOAL)} under`, `a day, about ${Math.abs(RATE_TARGET)} lb a week`)}
+  </div>`;
+  const l21 = over(end, 21), note = [];
+  if (sc !== null && l21 !== null) {
+    const d = l21 - sc;
+    note.push(Math.abs(d) <= 200 ? `Over the last 3 weeks your logs (${gap(l21)}) and the scale (${gap(sc)}) agree, so the daily numbers are about right for you.`
+      : d > 0 ? `Over the last 3 weeks your logs say ${gap(l21)} a day but the scale says ${gap(sc)}. Trust the scale: some food is probably missing from the log, or you burn less than estimated.`
+        : `Over the last 3 weeks your logs say ${gap(l21)} a day but the scale says ${gap(sc)}. Trust the scale: you probably burn more than estimated, or water weight is dropping.`);
+  } else if (sc !== null) note.push('The scale number works without food logs. Log meals on at least 7 days in 3 weeks and the app will compare the two.');
+  if (left) note.push(`${left} partly logged day${left > 1 ? 's are' : ' is'} left out.`);
+  h += note.map(n => `<div class="note" style="margin-top:10px">${n}</div>`).join('') + `</div><div class="charts">`;
+  const scales = days.map(scale), first = days.findIndex((d, i) => ded(d) || scales[i] !== null), ds = first < 0 ? [] : days.slice(first), ss = first < 0 ? [] : scales.slice(first);
+  h += chartCard('chDeficit', 'Daily deficit', 'kcal a day: above zero is under your burn, below zero is over it', ds.length > 0, 'Save a full day on the Meals tab, or weigh in 4 times over a week, to start the trend.', t => ({
+    type:'bar', data:{ labels:ds.map(shortDate), datasets:[
+      { type:'line', label:'7-day average', data:ds.map(d => over(d, 7)), borderColor:t.accent, backgroundColor:t.accent, pointRadius:0, pointHitRadius:12, borderWidth:2, tension:.2, order:0 },
+      { type:'line', label:'From the scale', data:ss, borderColor:t.fg2, backgroundColor:t.fg2, borderDash:[2, 3], pointRadius:0, pointHitRadius:12, borderWidth:2, tension:.2, order:1 },
+      { type:'line', label:'Goal', data:ds.map(() => DEFICIT_GOAL), borderColor:t.fg3, borderDash:[6, 4], pointRadius:0, borderWidth:1, order:2 },
+      { label:'Day', data:ds.map(d => ded(d)?.deficit ?? null), backgroundColor:t.pull + '88', borderRadius:4, maxBarThickness:24, order:3 },
+    ] }, options:copts(t, { y:{ beginAtZero:true } }) }));
+  return h + '</div>';
 }
 
 // ── Shared submit bar for body + meals ──
@@ -3358,7 +3450,7 @@ async function saveDoc(col, docId, doc, sid) {
 async function submitBody() {
   const k = keyOf(selected), id = `${k}_body`, d = getBodyDraft(k);
   if (!BODY_NUM.some(f => num(d[f]) !== null)) { status[id] = { cls:'err', text:'Enter at least one number first.' }; renderNow(); return; }
-  const doc = { date:k, weight:num(d.weight), bf:num(d.bf), muscle:num(d.muscle), waist:num(d.waist), steps:num(d.steps), notes:d.notes || '', submittedAt:new Date().toISOString() };
+  const doc = { date:k, weight:num(d.weight), bf:num(d.bf), muscle:num(d.muscle), waist:num(d.waist), steps:num(d.steps), active:num(d.active), notes:d.notes || '', submittedAt:new Date().toISOString() };
   bodyLog[k] = doc; lsSet(LS.body, bodyLog); sheetsPublishSoon();
   drafts[id] = stripMeta(clone(doc)); saveDraftsSoon();
   await saveDoc('body', k, doc, id);
@@ -3674,6 +3766,8 @@ function renderProgress() {
     ] }, options:copts(t, { y:{ beginAtZero:true }, y1:{ beginAtZero:true } }) }));
   h += `</div>`;
 
+  h += energySection(lo, hi);
+
   // Nutrition
   const md = Object.values(mealLog).filter(m => m.date >= lo && m.date <= hi).sort((a, b) => a.date.localeCompare(b.date)).map(m => {
     const t = Object.keys(foods).length ? sumMac(m.items || [], it => it.on) : m.totals;
@@ -3859,6 +3953,17 @@ main.addEventListener('click', async e => {
     document.querySelector(`input[data-act="m-g"][data-i="${d.items.length - 1}"]`)?.focus(); return;
   }
   if (act === 'm-rm') { const d = getMealDraft(k); d.items.splice(+b.dataset.i, 1); touch2('meals'); renderNow(); return; }
+  if (act === 'en-full') { // a light day that really was everything: count it
+    const m = mealLog[k]; if (!m) return;
+    m.full = true; if (drafts[`${k}_meals`]) drafts[`${k}_meals`].full = true;
+    lsSet(LS.meals, mealLog); saveDraftsSoon(); await saveDoc('meals', k, m, `${k}_meals`); return;
+  }
+  if (act === 'en-move') {
+    const id = b.dataset.id, w = workouts[id]; if (!w) return;
+    w.burnDate = b.dataset.k; if (drafts[id]) drafts[id].burnDate = w.burnDate;
+    lsSet(LS.w, workouts); saveDraftsSoon(); if (db) db.collection('workouts').doc(id).set(w).catch(() => {});
+    renderNow(); return;
+  }
   if (act === 'goto-tab') { tab = b.dataset.tab; openPicker = null; renderNow(); return; }
   if (act === 'p-range') { pr.range = b.dataset.v; pr.wk = undefined; renderNow(); return; }
   if (act === 'b-range') { bodyRange = +b.dataset.v; renderNow(); return; }

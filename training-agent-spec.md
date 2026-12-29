@@ -172,7 +172,7 @@ The agent reads the "Training Calendar" Sheet in the "Training Calendar Data" fo
 | `Workouts`, session `CUSTOM` | A workout the user built for that day, usually a rest day. Count its sets toward weekly muscle volume, fatigue and recovery, and its cardio toward the week's cardio. Do not judge a program session's progress or stall from it, do not count it as a planned session in adherence, and never use `CUSTOM` as a session name in the plan. |
 | `Machines` | One row per exercise and machine it was logged on: unit, plate weight, `Ref lb per unit` (the conversion factor), how it was calibrated (`reference`, `manual`, `auto` from N switches, or `uncalibrated`), the reference machine, sessions and last use. |
 | `Body` | Bodyweight for the 7-day average. |
-| `Body` extras | The `Steps` column is the day's step total (goal 8,000-10,000). |
+| `Body` extras | The `Steps` column is the day's step total (goal 8,000-10,000). `Active Calories` is the watch's whole-day total when the user logs it (above resting; steps and workouts are already in it). |
 | `Meals` | What was eaten against the targets. |
 | `Fatigue` | Readiness check-ins for the pull-forward rule. |
 | `Benchmarks` | The user's RCFA test results (chin-ups, 4-mile with the 2-mile split, 1-mile, 800 m in boots, easy run, carry, sandbags, wall, circuit) against the standard, and the current stage. |
