@@ -38,6 +38,14 @@ check('Whole-day watch calories replace steps, other movement and workouts', () 
   const d = cardioDay(walk, { active: 800 });
   assert.deepStrictEqual(d.parts.map(p => p.key), ['rest', 'digestion', 'watch']); near(d.burn, 1752 + 200 + 800, 3);
 });
+check('A step count typed as whole-day Move calories is flagged and not used', () => {
+  const d = cardioDay(walk, { active: 7341 }); assert.strictEqual(d.watch, false); assert.strictEqual(d.ignoredActive, 7341); assert.strictEqual(d.burn, cardioDay(walk).burn);
+  assert.strictEqual(cardioDay(walk, { active: 3000 }).watch, true); assert.strictEqual(cardioDay(walk, { active: 800 }).ignoredActive, null);
+});
+check('An impossible cardio watch number falls back to the estimate', () => {
+  const c = E.cardio({ ...walk, kcal: 3100 }, W); assert.strictEqual(c.src, 'speed'); assert.strictEqual(c.ignored, 3100); near(c.kcal, 271, 5);
+  assert.strictEqual(E.cardio({ machine: 'Treadmill', kcal: 7341 }, W).kcal, 0); assert.strictEqual(E.cardio({ machine: 'Treadmill', kcal: 221 }, W).kcal, 221);
+});
 check('Lifting time comes from set stamps when plausible, else from the set count', () => {
   const at = i => new Date(Date.UTC(2026, 11, 1, 12, i * 4)).toISOString(), mk = f => ({ type: 'lift', exercises: [{ sets: Array.from({ length: 20 }, (_, i) => ({ w: 100, r: 8, t: f(i) })) }] });
   near(E.strength(mk(at), W).min, 79, 0.1); near(E.strength(mk(() => at(0)), W).min, 60, 0); near(E.strength(mk(() => undefined), W).kcal, 240, 1);
