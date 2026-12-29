@@ -1,5 +1,5 @@
 // Bump CACHE when shipping changes so clients drop old assets.
-const CACHE = 'training-calendar-v61';
+const CACHE = 'training-calendar-v62';
 const ASSETS = [
   './',
   'index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   'drive-sync.js',
   'program.js',
   'machines.js',
+  'energy.js',
   'plan-proposal.js',
   'sheets-sync.js',
   'food-lookup.js',

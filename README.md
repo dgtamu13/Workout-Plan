@@ -12,6 +12,7 @@ Source of the app is a single page: [`docs/index.html`](docs/index.html).
 | `docs/drive-sync.js` | Syncs your data to a private file in your own Google Drive |
 | `docs/program.js` | The built-in lifting program, its validation, and conversion to the rows the app renders |
 | `docs/machines.js` | Machine registry, units (lb, kg, plate numbers) and the calibration that converts loads between machines |
+| `docs/energy.js` | Estimates the calories burned in a day and the deficit |
 | `docs/sheets-sync.js` | Publishes to a Google Sheet and reads the training agent's plan |
 | `docs/plan-proposal.js` | Validates, diffs and applies the agent's `next-week-plan.json` |
 | `PROGRAM_SCHEMA.md`, `PLAN_SCHEMA.md` | The `config/program` and `next-week-plan.json` formats, with full examples |
@@ -96,6 +97,12 @@ Everything is timestamped. Each set records when its weight and reps were both e
 - A custom workout on a rest day is a bonus: doing it counts toward the streak and consistency, leaving it undone does not hurt them. Meals switch to training-day targets only when it includes lifting.
 
 **Progressive overload.** Each lift's targets come from the last time you did that exercise on the same session (PUSH A from your last PUSH A, and so on), so a lift that appears on two days with different rep ranges, like lateral raises or incline press, progresses separately on each. A session with no history yet uses the latest from any day. When every set reaches the top of the rep range the weight goes up (5 lb upper body, 10 lb lower body) and reps restart lower; otherwise the weight stays and each set aims for one more rep. Free weights only get targets the gym can load: a dumbbell lift moves to the next pair on the rack (2.5 lb steps to 30 lb, then 5 lb steps to 100), including dumbbell core work, and barbell totals move in 5 lb steps. Loaded core moves (weighted leg raises, cable and dumbbell work, landmine, decline reverse crunch) work the same way: 5 lb more once every set hits the top of the range.
+
+**Calorie deficit.** The Meals tab shows eaten, estimated burn and the difference for the day, with a breakdown; Progress charts it with a 7-day average next to what the scale trend implies (1 lb a week = 500 kcal a day). It is an estimate, give or take about 250 kcal.
+- Burn is resting (Katch-McArdle from your 7-day weight and 14-day body fat) + 10% of food + 10% of resting for other movement + steps + submitted workouts. Workout calories are net of resting, and the steps inside walking, running and stair sessions are taken off the day's steps, so nothing counts twice.
+- Cardio uses, in order, **Active calories** from your watch, treadmill speed and incline, run distance, or time on the machine. If the day's **Active calories, whole day** is on the Body tab, it replaces steps, workouts and other movement.
+- Without logged steps your 28-day average is used. A saved day under 60% of its calorie target counts as partly logged and stays out of the averages unless you tap **That was everything I ate**. Today is never in the averages.
+- A workout started 1 to 7 days after its planned date counts on the day it was started; a button on the card moves it (`burnDate`).
 
 **Editing a meal entry.** Tap a food's name (it has a small pencil) in the Meals tab to open the editor: change the amount and its unit (servings, g, oz, ml, ... for your own foods; g or oz for the raw menu foods), tap 0.5, 1, 1.5, 2 or 3 servings, see the macros for that amount update live, then Save. Cancel leaves it alone, and Remove entry deletes an added food. If the day was already saved it is saved again, so the log and the Sheet show the new macros. You can also still edit the amount straight in the row.
 
