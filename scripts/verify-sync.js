@@ -156,6 +156,22 @@ check('Without a connection nothing is published; schedule() publishes after a s
   await S.connect(); const n = b.log.length; S.schedule(); S.schedule(); assert.strictEqual(b.log.length, n, 'debounced');
   await new Promise(r => setTimeout(r, 1700)); assert.ok(b.log.length > n); assert.strictEqual(b.log.filter(l => /values:batchUpdate/.test(l)).length, 2, 'two schedule() calls became one publish');
 });
+check('An unpublished change is remembered and published when the app next opens; a successful publish clears it', async () => {
+  const b = backend(), first = makeSync(b); first.S.configure({ getTables: () => TABLES }); await first.S.connect();
+  first.S.schedule(); assert.strictEqual(JSON.parse(first.store['derek-tc-sheets-v1']).unpublished, true);
+  const next = makeSync(b, { ...first.store }); const n = b.log.length; next.S.configure({ getTables: () => TABLES });
+  await new Promise(r => setTimeout(r, 1700)); assert.ok(b.log.length > n); assert.ok(!('unpublished' in JSON.parse(next.store['derek-tc-sheets-v1'])));
+});
+check('renew() signs in from a tap when the token has run out, clears needs-auth and publishes; a valid token asks for nothing', async () => {
+  const b = backend(), first = makeSync(b); first.S.configure({ getTables: () => TABLES }); await first.S.connect();
+  const calls = b.tokenCalls; first.S.renew(); assert.strictEqual(b.tokenCalls, calls, 'token still valid');
+  const store = { ...first.store }; delete store['derek-tc-sheets-token'];
+  b.rejectSilent = true; const next = makeSync(b, store); next.S.configure({ getTables: () => TABLES });
+  assert.strictEqual(await next.S.publish(false), false); assert.strictEqual(next.S.state(), 'needs-auth');
+  const n = b.log.length; next.S.renew(); // the failed background try above must not block the tap
+  const later = next; await new Promise(r => setTimeout(r, 1700));
+  assert.ok(b.log.length > n); assert.strictEqual(later.S.state(), 'ok');
+});
 check('An expired token is refreshed once and the request retried', async () => {
   const b = backend(); b.expireToken = 1; const { S } = makeSync(b); S.configure({ getTables: () => TABLES });
   assert.strictEqual(await S.connect(), true); assert.strictEqual(S.state(), 'ok');
