@@ -25,8 +25,8 @@
   let ids = readJSON(STORE_KEY) || {};
   let state = ids.linked ? 'ready' : 'off'; // off | ready | connecting | publishing | ok | needs-auth | offline | api-disabled | error
   let lastPublished = ids.lastPublished || null, lastError = null;
-  let token = null, tokenExp = 0, tokenClient = null, hint = null;
-  let busy = false, again = false, timer = null, getTables = () => ({}), authFailedAt = 0;
+  let token = null, tokenExp = 0, waiting = null, hint = null;
+  let busy = false, again = false, timer = null, getTables = () => ({}), authFailedAt = 0, tapFailedAt = 0;
   const stateCbs = [];
   const save = () => ls.set(STORE_KEY, JSON.stringify(ids));
   function setState(s, err) { state = s; lastError = err || null; stateCbs.forEach(cb => { try { cb(s); } catch {} }); }
@@ -48,24 +48,35 @@
       document.head.appendChild(s);
     });
   }
+  // One sign-in at a time: callers share it. A tap may re-issue a quiet request that is still out, so Google's window can open.
   async function getToken(interactive) {
     if (token && Date.now() < tokenExp - 60000) return token;
+    if (waiting && (waiting.interactive || !interactive)) return waiting.promise;
     if (!gisReady()) await loadGIS(); // stay synchronous when already loaded so the popup keeps its user gesture
-    return new Promise((res, rej) => {
-      const timeout = setTimeout(() => rej(Object.assign(new Error('timeout'), { auth: true })), 25000);
-      tokenClient = tokenClient || root.google.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope: SCOPE, callback: () => {} });
-      tokenClient.callback = r => {
-        clearTimeout(timeout);
-        if (r.error) return rej(Object.assign(new Error(r.error), { auth: true }));
-        token = r.access_token; tokenExp = Date.now() + (+r.expires_in || 3600) * 1000;
-        ls.set(TOKEN_KEY, JSON.stringify({ t: token, exp: tokenExp, scope: SCOPE }));
-        res(token);
-      };
-      tokenClient.error_callback = e => { clearTimeout(timeout); rej(Object.assign(new Error((e && e.type) || 'popup'), { auth: true })); };
-      const opts = { prompt: interactive ? '' : 'none' };
-      if (hint) opts.hint = hint;
-      tokenClient.requestAccessToken(opts);
-    });
+    if (waiting && (waiting.interactive || !interactive)) return waiting.promise;
+    const w = waiting || (waiting = {});
+    if (!w.promise) w.promise = new Promise((res, rej) => { w.res = res; w.rej = rej; });
+    w.interactive = interactive;
+    const n = w.n = (w.n || 0) + 1;
+    const settle = (err, t) => {
+      if (waiting !== w || w.n !== n) return; // superseded by a later request
+      clearTimeout(w.timeout); waiting = null;
+      if (err) w.rej(Object.assign(new Error(err), { auth: true })); else w.res(t);
+    };
+    clearTimeout(w.timeout); w.timeout = setTimeout(() => settle('timeout'), 25000);
+    const client = root.google.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope: SCOPE, callback: () => {} });
+    client.callback = r => {
+      if (r.error) return settle(r.error);
+      token = r.access_token; tokenExp = Date.now() + (+r.expires_in || 3600) * 1000;
+      ls.set(TOKEN_KEY, JSON.stringify({ t: token, exp: tokenExp, scope: SCOPE }));
+      settle(null, token);
+    };
+    client.error_callback = e => settle((e && e.type) || 'popup');
+    const opts = { prompt: interactive ? '' : 'none' };
+    if (hint) opts.hint = hint;
+    const p = w.promise;
+    try { client.requestAccessToken(opts); } catch { settle('popup'); }
+    return p;
   }
 
   // ── HTTP ───────────────────────────────────────────────────────
@@ -169,12 +180,23 @@
     busy = true; setState('publishing');
     try {
       await withFreshIds(() => publishOnce(interactive));
-      ids.linked = true; lastPublished = Date.now(); ids.lastPublished = lastPublished; save();
+      ids.linked = true; lastPublished = Date.now(); ids.lastPublished = lastPublished; if (!again) delete ids.unpublished; save();
       setState('ok'); return true;
     } catch (e) { const [s, m] = classify(e); if (s === 'needs-auth') authFailedAt = Date.now(); setState(s, m); return false; }
     finally { busy = false; if (again) { again = false; schedule(); } }
   }
-  function schedule() { if (!ids.linked) return; clearTimeout(timer); timer = setTimeout(() => publish(false), 1500); }
+  // `unpublished` is saved so a change that never reached the Sheet is retried the next time the app opens.
+  function schedule() { if (!ids.linked) return; ids.unpublished = true; save(); clearTimeout(timer); timer = setTimeout(() => publish(false), 1500); }
+  // Call from inside a Submit or Update tap. Google sign-ins last about an hour and iOS blocks renewing one in the background,
+  // so renew it while the tap still allows Google's window to open. If the window was closed or refused from a tap, leave it to the Reconnect banner for a while (a failed background try does not count).
+  function renew() {
+    if (!ids.linked || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    if (token && Date.now() < tokenExp - 90000) return;
+    if (Date.now() - tapFailedAt < 15 * 60 * 1000) return;
+    if (!gisReady()) { loadGIS().catch(() => {}); return; }
+    getToken(true).then(() => { authFailedAt = 0; tapFailedAt = 0; if (state === 'needs-auth') setState('ready'); schedule(); })
+      .catch(e => { authFailedAt = tapFailedAt = Date.now(); const [s, m] = classify(e); setState(s, m); });
+  }
 
   // The proposed plan, from either place the agent may have written it: the Plan tab of the Sheet (column A, one chunk of the JSON text
   // per row) or the next-week-plan.json file. If both hold a plan, the one with the later generatedAt wins. Returns text plus when it last changed.
@@ -213,13 +235,18 @@
 
   root.SheetsSync = {
     SCOPE,
-    configure: o => { if (o && o.getTables) getTables = o.getTables; },
+    configure: o => {
+      if (o && o.getTables) getTables = o.getTables;
+      if (!ids.linked) return;
+      if (root.document) loadGIS().catch(() => {}); // ready before the first tap, so renew() can open Google's window
+      if (ids.unpublished) schedule();
+    },
     state: () => state, error: () => lastError, linked: () => !!ids.linked, lastPublished: () => lastPublished,
     links: () => ({
       sheet: ids.sheetId ? `https://docs.google.com/spreadsheets/d/${ids.sheetId}/edit` : null,
       folder: ids.folderId ? `https://drive.google.com/drive/folders/${ids.folderId}` : null,
     }),
     onState: cb => { stateCbs.push(cb); },
-    connect, publish, schedule, readPlan: check, disconnect,
+    connect, publish, schedule, renew, readPlan: check, disconnect,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

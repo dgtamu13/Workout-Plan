@@ -293,8 +293,11 @@ body.finding { overflow:hidden; }
 .phase.collapsed > span { display:none; }
 .fold-c { color:var(--fg3); font-style:normal; transition:transform .15s; flex:none; }
 .collapsed > .fold-h .fold-c, .phase.collapsed > b .fold-c { transform:rotate(-90deg); }
-#syncBanner { display:flex; gap:12px; align-items:center; justify-content:space-between; max-width:980px; margin:8px auto; padding:10px 14px; border:1px solid var(--accent); border-radius:10px; background:var(--surf); color:var(--fg); font-size:.82rem; }
-#syncBanner[hidden] { display:none; }
+#syncBanner, #sheetsBanner { display:flex; gap:12px; align-items:center; justify-content:space-between; max-width:980px; margin:8px auto; padding:10px 14px; border:1px solid var(--accent); border-radius:10px; background:var(--surf); color:var(--fg); font-size:.82rem; }
+#syncBanner[hidden], #sheetsBanner[hidden] { display:none; }
+/* The Sheet banner floats above the bottom edge (and above the rest timer) so it is seen from the Submit button. */
+#sheetsBanner { position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom, 0px)); margin:0 auto; z-index:65; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+body.resting #sheetsBanner { bottom:calc(140px + env(safe-area-inset-bottom, 0px)); }
 .skip-card { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; border:1px solid var(--border); border-radius:10px; background:var(--surf); padding:10px 14px; margin-bottom:12px; font-size:.85rem; }
 .skip-card select { font:inherit; font-size:.8rem; }
 .skip-card.on { border-color:var(--yellow); }
@@ -3460,7 +3463,7 @@ async function submitBody() {
   const k = keyOf(selected), id = `${k}_body`, d = getBodyDraft(k);
   if (!BODY_NUM.some(f => num(d[f]) !== null)) { status[id] = { cls:'err', text:'Enter at least one number first.' }; renderNow(); return; }
   const doc = { date:k, weight:num(d.weight), bf:num(d.bf), muscle:num(d.muscle), waist:num(d.waist), steps:num(d.steps), active:num(d.active), notes:d.notes || '', submittedAt:new Date().toISOString() };
-  bodyLog[k] = doc; lsSet(LS.body, bodyLog); sheetsPublishSoon();
+  bodyLog[k] = doc; lsSet(LS.body, bodyLog); sheetsRenew(); sheetsPublishSoon();
   drafts[id] = stripMeta(clone(doc)); saveDraftsSoon();
   await saveDoc('body', k, doc, id);
 }
@@ -3468,7 +3471,7 @@ async function submitMeals() {
   const k = keyOf(selected), id = `${k}_meals`, d = getMealDraft(k);
   const t = sumMac(d.items, it => it.on);
   const doc = { ...clone(d), date:k, totals:{ kcal:Math.round(t.kcal), p:r1(t.p), f:r1(t.f), c:r1(t.c) }, target: clone(plan.targets[d.dayType]), submittedAt:new Date().toISOString() };
-  mealLog[k] = doc; lsSet(LS.meals, mealLog); sheetsPublishSoon();
+  mealLog[k] = doc; lsSet(LS.meals, mealLog); sheetsRenew(); sheetsPublishSoon();
   drafts[id] = stripMeta(clone(doc)); saveDraftsSoon();
   await saveDoc('meals', k, doc, id);
 }
@@ -4033,7 +4036,7 @@ async function submit() {
   const k = keyOf(selected), id = `${k}_${tab}`, d = drafts[id];
   if (!d) return;
   const doc = { ...clone(d), submittedAt:new Date().toISOString() };
-  workouts[id] = doc; lsSet(LS.w, workouts); sheetsPublishSoon();
+  workouts[id] = doc; lsSet(LS.w, workouts); sheetsRenew(); sheetsPublishSoon();
   drafts[id] = stripMeta(clone(doc)); saveDraftsSoon();
   status[id] = { cls:'dirty', text:'Submitting…' };
   const stEl2 = document.getElementById('submitStatus');
@@ -4083,6 +4086,23 @@ function syncBanner() {
     bar.querySelector('button').addEventListener('click', () => DriveDB.connect());
     const m = document.querySelector('.main'); m.parentNode.insertBefore(bar, m);
   }
+  bar.hidden = false;
+}
+// The same kind of banner for the Sheet, on every tab, when a publish did not go through.
+function sheetsBanner() {
+  let bar = document.getElementById('sheetsBanner');
+  const S = window.SheetsSync, st = S ? S.state() : 'off';
+  if (st === 'publishing' || st === 'connecting') return; // keep what is showing until the attempt ends
+  if (!S || !S.linked() || !['needs-auth', 'error', 'api-disabled'].includes(st)) { if (bar) bar.hidden = true; return; }
+  if (!bar) {
+    bar = Object.assign(document.createElement('div'), { id: 'sheetsBanner', role: 'status' });
+    bar.innerHTML = '<span></span><button class="primary" type="button"></button>';
+    bar.querySelector('button').addEventListener('click', () => { if (S.state() === 'needs-auth') S.connect(); else S.publish(true); });
+    const m = document.querySelector('.main'); m.parentNode.insertBefore(bar, m);
+  }
+  const auth = st === 'needs-auth';
+  bar.querySelector('span').textContent = auth ? 'Not published to your Sheet: the Google sign-in expired. Your entry is saved on this device.' : 'Not published to your Sheet. Your entry is saved on this device.';
+  bar.querySelector('button').textContent = auth ? 'Reconnect' : 'Try again';
   bar.hidden = false;
 }
 let bkPasteOpen = false;
@@ -4229,6 +4249,8 @@ function sheetTables() {
   return { Workouts: pad(workoutRows(Object.values(workouts))), Body: bodyRows(), Meals: mealRows(), Fatigue: fatigueRows(), Program: programRows(), 'Meal Plan': mealPlanRows(), Machines: machineRows(), Benchmarks: benchRows() };
 }
 const sheetsPublishSoon = () => { try { window.SheetsSync?.schedule(); } catch {} };
+// Submit and Update call this first, while the tap still lets Google's sign-in window open.
+const sheetsRenew = () => { try { window.SheetsSync?.renew(); } catch {} };
 const sheetsOn = () => !!(window.SheetsSync && window.PlanProposal && !window.claude?.use);
 
 let sheetsUI = { review:null, decisions:{}, errors:[], warnings:[], info:'', source:'', paste:false, busy:false };
@@ -4237,7 +4259,7 @@ let proposalCheckedAt = 0;
 let _lastSheetsState = null;
 if (window.SheetsSync) {
   SheetsSync.configure({ getTables: sheetTables });
-  SheetsSync.onState(st => { if (st === _lastSheetsState) return; _lastSheetsState = st; if (tab === 'history') afterSnap(); }); // only the History tab shows this state; redrawing elsewhere would eat taps
+  SheetsSync.onState(st => { if (st === _lastSheetsState) return; _lastSheetsState = st; sheetsBanner(); if (tab === 'history') afterSnap(); }); // only the History tab shows this state; redrawing elsewhere would eat taps
 }
 const appliedList = () => Object.values(appliedPlans);
 // countable: the same sessions the app's own progression counts (not deload weeks, not low-readiness days), so "stalled" means the same in both.
